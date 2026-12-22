@@ -6,6 +6,7 @@ import "World.wang" as game;
 import "Hollow.wang" as air;
 import "Sprites.wang" as art;
 import "Hud.wang" as hud;
+import "CombatFx.wang" as fx;
 
 @Version("1")
 
@@ -16,11 +17,21 @@ pub class View {
     spans: frame.Spans;
     cast: art.Cast;
     previous: game.State;
+    px: int64; py: int64; ex: int64; ey: int64;
+
+    fn Anchor(px: int64, py: int64, ex: int64, ey: int64) {
+        self.px = px;
+        self.py = py;
+        self.ex = ex;
+        self.ey = ey;
+    }
 
     pub fn Remember(s: game.State) {
         self.previous.x = s.x;
         self.previous.y = s.y;
         self.previous.z = s.z;
+        self.previous.enemyX = s.enemyX;
+        self.previous.enemyY = s.enemyY;
         self.previous.enemyZ = s.enemyZ;
         self.previous.deaths = s.deaths;
     }
@@ -36,7 +47,7 @@ pub fn New() -> View {
     }
     let spans = frame.Index(walls);
     return new View {
-        img:frame.ImageNew(1280,720), sky:air.Distant(), walls:walls, spans:spans, cast:art.Load(), previous:game.New()
+        img:frame.ImageNew(1280,720), sky:air.Distant(), walls:walls, spans:spans, cast:art.Load(), previous:game.New(), px:0, py:0, ex:0, ey:0
     };
 }
 
@@ -120,20 +131,6 @@ fn Shrine(v: View, cx: int64, base: int64, s: game.State, wave: int64) {
     }
 }
 
-fn Warden(v: View, cx: int64, base: int64, z: int64, wave: int64) {
-    let p = level.At(3);
-    let x = cx+Pixels(p.x);
-    if (x > v.img.w+146 || x < -146) { return; }
-    let y = base-Pixels(p.y);
-    let hover = y-20+wave/2;
-    let pulse = air.Limit(107+Pixels(z-p.z),48,155);
-    Shade(v.img,x,y,44);
-    air.Light(v.img,x,hover-65,114,0xf02b5a,pulse/2);
-    art.Paint(v.img,v.cast.guard,x,hover,1,0);
-    air.Light(v.img,x-34,hover-66,45,0xff1423,pulse);
-    air.Light(v.img,x-34,hover-66,11,0xffce69,120);
-}
-
 fn Relic(v: View, cx: int64, base: int64, wave: int64) {
     let p = level.At(2);
     let x = cx+Pixels(p.x);
@@ -145,27 +142,10 @@ fn Relic(v: View, cx: int64, base: int64, wave: int64) {
     air.Light(v.img,x,y-37,20,0xc0ffee,145);
 }
 
-fn Cut(img: frame.Image, x: int64, y: int64, face: int64, remaining: int64) {
-    // Taper a curved luminous blade from the hand out to the hit radius.
-    var i: int64 = -85;
-    while (i < 86) {
-        let edge = (7225-i*i)*120/7225;
-        let w = (edge+5)*(remaining+2)/87+1;
-        let px = x+face*(16+edge+(10-remaining)*3);
-        var j = -w*2;
-        while (j <= w*2) {
-            let a = (4*w*w-j*j)*remaining*22/(4*w*w);
-            frame.Blend(img,px+j,y+i,128,247,255,a);
-            if (j*j <= w*w/2) { frame.Blend(img,px+j,y+i,255,255,233,remaining*28); }
-            j += 1;
-        }
-        i += 1;
-    }
-}
-
 fn Courier(v: View, x: int64, y: int64, s: game.State, moving: bool, wave: int64) {
     let img = v.img;
-    let f = s.face;
+    var f = s.face;
+    if (s.slash > 0 || s.windup > 0) { f = s.slashFace; }
     let lamp = x+f*32;
     var bob = wave/12;
     if (s.ground >= 0) { Shade(img,x,y,29); }
@@ -182,16 +162,49 @@ fn Courier(v: View, x: int64, y: int64, s: game.State, moving: bool, wave: int64
             i += 1;
         }
     }
-    if (s.ground < 0) {
-        art.Paint(img,v.cast.rise,x,y,f,0);
-    } else if (moving && s.tick%16 < 10) {
-        art.Paint(img,v.cast.stride,x,y+1,f,0);
-    } else {
-        art.Paint(img,v.cast.idle,x,y+1+bob,f,0);
+    var cel = v.cast.idle;
+    var lean: int64 = 0;
+    var crouch: int64 = 0;
+    var tint: int64 = 0xa1edff;
+    var flash: int64 = 0;
+    if (s.ground < 0) { cel = v.cast.rise; bob = 0; }
+    else if (moving && s.tick%16 < 10) { cel = v.cast.stride; bob = 0; }
+    if (s.invuln > 0 && s.invuln%9 < 4) { flash = 65; }
+    if (s.hurtFx > 8) {
+        tint = 0xff7358;
+        flash = (s.hurtFx-8)*27;
+        lean = -f*(s.hurtFx-8)*3;
+    } else if (s.dashTicks > 0) {
+        fx.Dash(img,v.cast.stride,x,y,s);
+        cel = v.cast.stride;
+        lean = 19*f;
+        crouch = 19;
+        flash = 62;
+    } else if (s.focusTicks > 0) {
+        crouch = 15;
+        lean = 9*f;
+        fx.Focus(img,x,y,s.focusTicks);
+    } else if (s.windup > 0) {
+        lean = -f*14;
+        crouch = 11;
+        air.Light(img,lamp,y-31,41,0x84fff4,142);
+    } else if (s.slash > 0) {
+        lean = 17*f;
+        if (s.slashDir > 0) { lean = -12*f; }
+        if (s.slashDir < 0) { crouch = 18; }
+    } else if (s.recovery > 0) {
+        lean = s.recovery*f;
+        crouch = s.recovery;
     }
-    air.Light(img,lamp,y-28,68,0xffa825,59+wave/3);
-    air.Light(img,lamp,y-28,19,0xffd054,77);
-    if (s.slash > 0) { Cut(img,x,y-57,f,s.slash); }
+    fx.Pose(img,cel,x,y+1+bob,f,lean,cel.h-crouch,tint,flash);
+    air.Light(img,lamp+lean/4,y-28,68,0xffa825,59+wave/3);
+    air.Light(img,lamp+lean/4,y-28,19,0xffd054,77);
+}
+
+fn Guard(v: View, s: game.State, base: int64, wave: int64) {
+    if (v.ex > v.img.w+200 || v.ex < -200) { return; }
+    Shade(v.img,v.ex,base-Pixels(level.At(3).y),44);
+    fx.Warden(v.img,v.cast.guard,v.ex,v.ey,wave,s);
 }
 
 pub fn Draw(v: View, s: game.State, alpha: float64) {
@@ -202,12 +215,17 @@ pub fn Draw(v: View, s: game.State, alpha: float64) {
     let y = Lerp(v.previous.y,s.y,t);
     let z = Lerp(v.previous.z,s.z,t);
     let ez = Lerp(v.previous.enemyZ,s.enemyZ,t);
-    let cam = Track(x);
-    let lift = Lift(x);
+    // Shake the tracked camera only. The HUD stays still and negative
+    // offsets are clamped to the overscan used by both layer blitters.
+    var shock = s.freeze;
+    if (shock > 0 && s.tick%2 == 1) { shock = -shock; }
+    let cam = air.Limit(Track(x)+shock,-568,656);
+    let lift = air.Limit(Lift(x)-shock/2,0,115);
     let cx = 640-cam;
     let base = 513+lift;
     let px = cx+Pixels(x);
     let py = base-Pixels(y);
+    v.Anchor(px,py,cx+Pixels(Lerp(v.previous.enemyX,s.enemyX,t)),base-Pixels(Lerp(v.previous.enemyY,s.enemyY,t)));
     var wave = s.tick%80;
     if (wave > 40) { wave = 80-wave; }
     wave -= 20;
@@ -227,9 +245,79 @@ pub fn Draw(v: View, s: game.State, alpha: float64) {
     }
     if (!s.wing) { Relic(v,cx,base,wave); }
     Shrine(v,cx,base,s,wave);
-    if (!s.defeated && ez <= z) { Warden(v,cx,base,ez,wave); }
+    if (!s.defeated && ez <= z) { Guard(v,s,base,wave); }
     Courier(v,px,py,s,v.previous.x != s.x,wave);
-    if (!s.defeated && ez > z) { Warden(v,cx,base,ez,wave); }
+    if (!s.defeated && ez > z) { Guard(v,s,base,wave); }
+    fx.Slash(img,px,py-54,s);
+    if (s.hitFx > 0) {
+        fx.Burst(img,cx+Pixels(s.hitX),base-Pixels(s.hitY),12-s.hitFx,false);
+    }
+    if (s.hurtFx > 0) { fx.Burst(img,px,py-51,16-s.hurtFx,true); }
     foliage.Foreground(img,cam*8/5);
     hud.Draw(img,s);
+}
+
+// Feet are the interaction anchors. Swings query enemy positions relative
+// to the player, contact queries player positions relative to the enemy.
+// Sample the same Q8 predicates as Step at the actors' actual Z separation.
+fn Section(img: frame.Image, s: game.State, x: int64, y: int64, swing: bool, active: bool) {
+    let dz = s.enemyZ-s.z;
+    let radius = Pixels(game.SlashRadius)+1;
+    var j = -radius;
+    while (j <= radius) {
+        let dy = -j*256/86;
+        var left = radius+1;
+        var right = -radius-1;
+        var i = -radius;
+        while (i <= radius) {
+            let dx = i*256/86;
+            var inside = false;
+            if (swing) { inside = game.InSwing(s,dx,dy,dz); }
+            else { inside = game.InContact(s,-dx,-dy,dz); }
+            if (inside) {
+                if (i < left) { left = i; }
+                right = i;
+            }
+            i += 1;
+        }
+        if (left <= right) {
+            var r: int64 = 255;
+            var g: int64 = 72;
+            var b: int64 = 71;
+            if (swing) { r = 43; g = 255; b = 216; }
+            var opacity: int64 = 41;
+            if (!active) { opacity = 13; }
+            frame.FillRectAlpha(img,x+left,y+j,right-left+1,1,r,g,b,opacity);
+            if (active || (j+radius)%6 < 3) {
+                frame.FillRect(img,x+left,y+j,2,1,r,g,b);
+                frame.FillRect(img,x+right-1,y+j,2,1,r,g,b);
+            }
+            let above = -(j-1)*256/86;
+            let below = -(j+1)*256/86;
+            var edge = false;
+            if (swing) { edge = !game.InSwing(s,0,above,dz) || !game.InSwing(s,0,below,dz); }
+            else { edge = !game.InContact(s,0,-above,dz) || !game.InContact(s,0,-below,dz); }
+            if (edge) { frame.FillRect(img,x+left,y+j,right-left+1,1,r,g,b); }
+        }
+        j += 1;
+    }
+}
+
+fn AnchorMark(img: frame.Image, x: int64, y: int64) {
+    frame.FillRect(img,x-7,y-1,15,3,14,22,31);
+    frame.FillRect(img,x-1,y-7,3,15,14,22,31);
+    frame.FillRect(img,x-6,y,13,1,255,249,198);
+    frame.FillRect(img,x,y-6,1,13,255,249,198);
+}
+
+pub fn DrawBoxes(v: View, s: game.State) {
+    if (!s.defeated) {
+        let vulnerable = s.invuln == 0 && s.dashTicks == 0 && s.enemyPhase != 4;
+        Section(v.img,s,v.ex,v.ey,false,vulnerable);
+        AnchorMark(v.img,v.ex,v.ey);
+    }
+    if (s.slash > 0 || s.windup > 0) {
+        Section(v.img,s,v.px,v.py,true,s.wing && s.slash > 0 && !s.connected);
+    }
+    AnchorMark(v.img,v.px,v.py);
 }

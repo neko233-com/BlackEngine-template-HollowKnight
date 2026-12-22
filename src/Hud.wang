@@ -15,6 +15,7 @@ fn Glyph(c: string) -> int64 {
     if (c == "H") { return 0x1111111f111111; }
     if (c == "I") { return 0x0e04040404040e; }
     if (c == "J") { return 0x0702020202120c; }
+    if (c == "K") { return 0x11121418141211; }
     if (c == "L") { return 0x1010101010101f; }
     if (c == "M") { return 0x111b1515111111; }
     if (c == "N") { return 0x11191515131111; }
@@ -75,22 +76,104 @@ fn Emblem(img: frame.Image, x: int64, y: int64, done: bool) {
     }
 }
 
+// Faceted red lanterns for life, paired blue cells for focus.
+fn Heart(img: frame.Image, x: int64, y: int64, filled: bool) {
+    var dy: int64 = -10;
+    while (dy <= 11) {
+        var w: int64 = 9;
+        if (dy < -5) { w = 9+(dy+5)*(dy+5)/-4; }
+        if (dy > 0) { w = 9-dy*8/10; }
+        frame.FillRectAlpha(img,x-w-2,y+dy,2*w+5,2,4,14,25,224);
+        frame.FillRect(img,x-w,y+dy,2*w+1,1,123,110,102);
+        if (filled && w > 1) {
+            frame.FillRect(img,x-w,y+dy,2*w+1,1,255,219,154);
+            frame.FillRect(img,x-w+1,y+dy,2*w-1,1,193-dy*5,37,64);
+            frame.FillRect(img,x-w+1,y+dy,w,1,236-dy*3,78-dy*3,76);
+        } else {
+            frame.FillRect(img,x-w+1,y+dy,2*w-1,1,24,32,47);
+        }
+        dy += 1;
+    }
+    if (filled) {
+        frame.FillRect(img,x-4,y-6,3,4,255,218,156);
+        frame.FillRect(img,x-3,y-7,1,7,255,238,202);
+    }
+    frame.FillRect(img,x-4,y-12,9,2,232,192,117);
+}
+
+fn Vitals(img: frame.Image, s: game.State) {
+    var i: int64 = 0;
+    while (i < game.MaxHp) {
+        Heart(img,48+i*31,46,i < s.hp);
+        i += 1;
+    }
+    i = 0;
+    while (i < game.MaxEnergy) {
+        let x = 36 + i*23 + i/game.FocusCost*5;
+        frame.FillRectAlpha(img,x-1,67,24,10,6,15,35,231);
+        frame.FillRectAlpha(img,x,68,22,8,155,207,218,134);
+        frame.FillRect(img,x+1,69,20,6,20,39,57);
+        if (i < s.energy) {
+            frame.FillRect(img,x+1,69,20,6,49,191,204);
+            frame.FillRect(img,x+1,69,20,2,193,255,245);
+        }
+        i += 1;
+    }
+    if (s.focusTicks > 0) {
+        frame.FillRect(img,36,81,147*s.focusTicks/game.FocusTime,3,118,255,193);
+    }
+    if (s.dashCooldown > 0) {
+        Label(img,203,40,"K",158);
+        frame.FillRectAlpha(img,201,60,34,4,3,9,24,193);
+        frame.FillRect(img,201,60,34*(game.DashDelay-s.dashCooldown)/game.DashDelay,4,137,214,239);
+    }
+}
+
+fn Boss(img: frame.Image, s: game.State) {
+    let width = game.EnemyMaxHp*63;
+    let left = (img.w-width)/2;
+    Label(img,600,623,"WARDEN",242);
+    frame.FillRectAlpha(img,left-9,647,width+18,16,7,14,27,216);
+    frame.FillRect(img,left-10,647,width+20,1,242,204,157);
+    frame.FillRect(img,left-10,662,width+20,1,187,159,124);
+    var i: int64 = 0;
+    while (i < game.EnemyMaxHp) {
+        let px = left+i*63;
+        frame.FillRect(img,px,650,61,10,54,41,57);
+        if (i < s.enemyHp) {
+            frame.FillRect(img,px,650,61,10,182,43,62);
+            frame.FillRect(img,px,650,61,4,252,93,77);
+        }
+        i += 1;
+    }
+    Emblem(img,left-13,654,true);
+    Emblem(img,left+width+11,654,true);
+}
+
 pub fn Draw(img: frame.Image, s: game.State) {
+    Vitals(img,s);
     var goal = "FIND THE WING";
     if (s.wing) { goal = "DOUBLE JUMP EAST"; }
     if (s.wing && s.x < -720) { goal = "RETURN TO CENTER"; }
-    if (s.ground == 3 || s.ground == 4) { goal = "SLASH THE GUARD"; }
+    if (s.wing && s.x >= 860) { goal = "SLASH THE GUARD"; }
     if (s.defeated) { goal = "LIGHT THE BEACON"; }
     if (s.won) { goal = "VAULT LIT"; }
-    frame.FillRectAlpha(img,35,46,92,1,249,232,191,177);
-    Emblem(img,52,46,s.wing);
-    Emblem(img,81,46,s.defeated);
-    Emblem(img,110,46,s.won);
-    Label(img,144,39,goal,250);
-    if (s.tick < 140 && !s.wing) {
-        var opacity: int64 = 215;
-        if (s.tick > 90) { opacity = (140-s.tick)*4; }
-        Label(img,370,657,"A D  MOVE     SPACE  JUMP     J  SLASH",opacity);
+    let count = goal.Len();
+    let start = img.w-31-count*14;
+    frame.FillRectAlpha(img,start-109,46,92,1,249,232,191,177);
+    Emblem(img,start-92,46,s.wing);
+    Emblem(img,start-63,46,s.defeated);
+    Emblem(img,start-34,46,s.won);
+    Label(img,start,39,goal,250);
+    if (s.wing && !s.defeated && s.x >= 860) {
+        Boss(img,s);
+        if (s.hp < game.MaxHp && s.energy >= game.FocusCost) {
+            Label(img,36,93,"HOLD L TO HEAL",228);
+        }
+    } else if (s.tick < 200 && !s.wing) {
+        var opacity: int64 = 230;
+        if (s.tick > 155) { opacity = (200-s.tick)*5; }
+        Label(img,150,657,"A D  MOVE    SPACE  JUMP    J  SLASH    W S  AIM    K  DASH    L  HEAL",opacity);
     }
     if (s.won) { Label(img,565,657,"R   RESTART",240); }
 }

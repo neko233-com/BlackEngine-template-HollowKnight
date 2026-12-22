@@ -1,0 +1,71 @@
+import "../Editor/Session.wang" as editor;
+import "../src/World.wang" as game;
+import "../src/Route.wang" as route;
+
+@Version("1")
+
+@Test
+fn PauseAndFrameAdvance() {
+    let b = editor.New();
+    b.Advance(0,false,true,0,false,false);
+    Assert(b.paused && b.state.tick == 0 && b.state.windup == 0);
+    b.Action("step");
+    b.Advance(0,false,true,0,false,false);
+    Assert(b.paused && b.state.tick == 1 && b.state.windup == 3);
+    b.Advance(0,false,false,0,false,false);
+    Assert(b.state.tick == 1);
+    b.Action("back");
+    Assert(b.state.tick == 0 && b.last == 1);
+    b.Action("step");
+    b.Advance(0,false,false,0,false,false);
+    Assert(b.state.windup == 3);
+}
+
+@Test
+fn RingWrapAndBranch() {
+    let b = editor.New();
+    b.Action("demo");
+    var t: int64 = 0;
+    while (t < route.TickGoal) {
+        b.Advance(0,false,false,0,false,false);
+        t += 1;
+    }
+    Assert(b.state.won && b.paused && game.Hash(b.state) == route.StateGoal);
+    Assert(b.last-b.first == editor.Capacity-1 && b.tape.Len() == editor.Capacity);
+    b.Seek(b.first-1);
+    Assert(b.state.won);
+    b.Seek(route.StrikeTick-1);
+    Assert(game.Hash(b.state) == game.Hash(route.Until(route.StrikeTick-1)));
+    b.Action("give+");
+    Assert(b.last == route.StrikeTick-1 && b.state.damage == 2 && !b.automatic);
+    b.Action("step");
+    b.Advance(1,false,false,0,false,false);
+    Assert(b.state.enemyHp == 3 && b.state.freeze == 4);
+    b.Action("back");
+    Assert(b.state.enemyHp == 5);
+    b.Action("back");
+    Assert(b.state.damage == 1);
+    b.Action("step");
+    b.Advance(-1,false,false,0,false,false);
+    Assert(b.last == route.StrikeTick-1 && b.state.damage == 1);
+}
+
+@Test
+fn PracticeResetsOnRidgeAndClampsDamage() {
+    let b = editor.New();
+    var i: int64 = 0;
+    while (i < 7) {
+        b.Action("take+");
+        b.Action("give-");
+        i += 1;
+    }
+    Assert(b.state.enemyDamage == 5 && b.state.damage == 1);
+    b.Action("pause");
+    while (b.state.deaths == 0 && b.state.tick < 90) {
+        b.Advance(0,false,false,0,false,false);
+    }
+    Assert(b.state.deaths == 1 && b.state.ground == 3 && b.state.wing);
+    Assert(b.state.enemyDamage == 5 && b.state.hp == game.MaxHp);
+    b.Action("demo");
+    Assert(b.state.enemyDamage == 1 && b.state.tick == 0 && b.last == 0);
+}

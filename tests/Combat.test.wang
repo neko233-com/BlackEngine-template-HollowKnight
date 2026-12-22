@@ -1,0 +1,155 @@
+import "../src/World.wang" as game;
+import "../src/Map.wang" as level;
+
+@Version("1")
+
+fn Wait(start: game.State, ticks: int64) -> game.State {
+    var s = start;
+    var i: int64 = 0;
+    while (i < ticks) {
+        s = game.Step(s, 0, false, false, 0, false, false);
+        i += 1;
+    }
+    return s;
+}
+
+fn FirstHit(s: game.State, aim: int64) -> game.State {
+    return Wait(game.Step(s, 0, false, true, aim, false, false), 3);
+}
+
+@Test
+fn ActiveFramesFreezeAndSingleHit() {
+    let s = game.Arena();
+    s.x = 1340;
+    s.z = level.Depth(s.x);
+    let start = game.Step(s, 0, false, true, 0, false, false);
+    Assert(start.windup == 3 && start.slash == 0 && s.windup == 0);
+    let ready = Wait(start, 2);
+    Assert(ready.windup == 1 && ready.enemyHp == game.EnemyMaxHp);
+    let hit = Wait(ready, 1);
+    Assert(hit.slash == 5 && hit.connected && hit.enemyHp == 4 && hit.energy == 1);
+    Assert(hit.enemyPhase == 4 && hit.freeze == 4 && hit.enemyX > s.enemyX);
+    let paused = Wait(hit, 4);
+    Assert(paused.freeze == 0 && paused.x == hit.x && paused.slash == hit.slash);
+    Assert(paused.enemyTimer == hit.enemyTimer && paused.tick == hit.tick + 4);
+    let end = Wait(paused, 5);
+    Assert(end.x < s.x && end.recovery == 10 && end.enemyHp == 4 && end.energy == 1);
+}
+
+@Test
+fn BufferedFollowUpRemembersAim() {
+    let first = FirstHit(game.New(), 0);
+    let tail = Wait(first, 10);
+    Assert(tail.recovery == 5);
+    let press = game.Step(tail, 0, false, true, 1, false, false);
+    Assert(press.queuedAttack > 0 && press.windup == 0);
+    let second = Wait(press, 4);
+    Assert(second.windup == 3 && second.slashDir == 1 && second.queuedAttack == 0);
+    let early = game.Step(first, 0, false, true, 1, false, false);
+    Assert(Wait(early, 15).windup == 0);
+}
+
+@Test
+fn DirectionDepthAndVerticalSeparation() {
+    let s = game.Arena();
+    s.face = -1;
+    Assert(FirstHit(s, 0).enemyHp == game.EnemyMaxHp);
+    s.face = 1;
+    s.z = s.enemyZ + 480;
+    Assert(FirstHit(s, 0).enemyHp == game.EnemyMaxHp);
+    s.z = s.enemyZ;
+    s.ground = -1;
+    s.y = s.enemyY + 340;
+    Assert(FirstHit(s, 0).enemyHp == game.EnemyMaxHp);
+    s.x = s.enemyX - 184;
+    Assert(FirstHit(s, 1).enemyHp == game.EnemyMaxHp);
+    s.airDash = true;
+    s.spent = true;
+    let rebound = FirstHit(s, -1);
+    Assert(rebound.enemyHp == 4 && rebound.vy > 0 && !rebound.spent && !rebound.airDash);
+    let rising = game.StepHeld(Wait(rebound, 4), 0, false, false, 0, false, false, false);
+    Assert(rising.vy == 32 && !rising.jumpRise && rising.coyote == 0);
+    let jump = game.Step(Wait(rebound, 4), 0, true, false, 0, false, false);
+    Assert(jump.spent && jump.vy == 39);
+}
+
+@Test
+fn EnemyDiveAndCounterplay() {
+    let tell = Wait(game.Arena(), 1);
+    Assert(tell.enemyPhase == 1 && tell.enemyTimer == game.TellTime && tell.enemyFace == -1);
+    let dive = Wait(tell, game.TellTime);
+    Assert(dive.enemyPhase == 2 && dive.enemyY > dive.y && dive.enemyTimer == 11);
+    let hit = Wait(dive, 6);
+    Assert(hit.hp == 4 && hit.invuln > 0 && hit.hurtFx > 0);
+    let safe = Wait(hit, 14);
+    Assert(safe.hp == 4 && safe.invuln > 0 && safe.enemyPhase == 3);
+    let evade = game.Step(dive, 1, false, false, 0, true, false);
+    let passed = Wait(evade, 10);
+    Assert(passed.hp == game.MaxHp && passed.x > passed.enemyX && passed.enemyPhase == 3);
+    Assert(passed.dashTicks == 0 && passed.dashCooldown > 0);
+    Assert(game.Step(passed, -1, false, false, 0, true, false).dashTicks == 0);
+}
+
+@Test
+fn AirDashRequiresLanding() {
+    let s = game.New();
+    s.ground = -1;
+    s.y = 784;
+    let first = game.Step(s, 1, false, false, 0, true, false);
+    Assert(first.airDash && first.dashTicks == game.DashTime && first.y == s.y);
+    let air = Wait(first, game.DashDelay);
+    Assert(air.ground < 0 && air.dashCooldown == 0);
+    let denied = game.Step(air, -1, false, false, 0, true, false);
+    Assert(denied.dashTicks == 0);
+    let landed = Wait(denied, 16);
+    Assert(landed.ground == 0 && !landed.airDash);
+}
+
+@Test
+fn FocusRequiresContinuousQuietTime() {
+    var s = game.New();
+    s.hp = 3;
+    s.energy = game.FocusCost;
+    var i: int64 = 0;
+    while (i < game.FocusTime - 1) {
+        s = game.Step(s, 0, false, false, 0, false, true);
+        i += 1;
+    }
+    Assert(s.hp == 3 && s.energy == game.FocusCost && s.focusTicks == game.FocusTime - 1);
+    let cancel = game.Step(s, 1, false, false, 0, false, true);
+    Assert(cancel.focusTicks == 0 && cancel.hp == 3 && cancel.energy == game.FocusCost);
+    let healed = game.Step(s, 0, false, false, 0, false, true);
+    Assert(healed.hp == 4 && healed.energy == 0 && healed.focusTicks == 0);
+    Assert(game.Step(healed, 0, false, false, 0, false, true).focusTicks == 0);
+}
+
+@Test
+fn EditableDamageAndIndependentSnapshot() {
+    let s = game.Arena();
+    let copy = game.Copy(s);
+    copy.damage = 3;
+    Assert(s.damage == 1 && game.Hash(copy) != game.Hash(s));
+    Assert(FirstHit(copy, 0).enemyHp == 2);
+    copy.enemyDamage = 2;
+    copy.x = copy.enemyX;
+    copy.z = copy.enemyZ;
+    let hurt = Wait(copy, 1);
+    Assert(hurt.hp == 3 && hurt.invuln == 54 && hurt.deaths == 0);
+    let knock = game.StepHeld(Wait(hurt, 4), 0, false, false, 0, false, false, false);
+    Assert(knock.vy == 14 && !knock.jumpRise && knock.coyote == 0);
+    copy.hp = 2;
+    let dead = Wait(copy, 1);
+    Assert(dead.deaths == 1 && dead.ground == 0 && dead.wing && dead.hp == 5);
+    Assert(dead.enemyDamage == 2 && dead.damage == 3 && dead.enemyHp == game.EnemyMaxHp);
+}
+
+@Test
+fn AttackingInPlaceDoesNotClearArena() {
+    var s = game.Arena();
+    var i: int64 = 0;
+    while (i < 200 && s.deaths == 0) {
+        s = game.Step(s, 0, false, i % 6 == 0, 0, false, false);
+        i += 1;
+    }
+    Assert(!s.defeated && (s.hp < game.MaxHp || s.deaths > 0));
+}

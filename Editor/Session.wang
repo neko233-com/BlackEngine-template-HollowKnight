@@ -1,0 +1,122 @@
+import "../src/World.wang" as game;
+import "../src/Route.wang" as route;
+
+@Version("1")
+
+// The ring contains snapshots, never references to the editable current state.
+// A new action after seeking creates a new future without changing older ticks.
+pub let Capacity: int64 = 360;
+
+pub class Session {
+    state: game.State;
+    tape: List<game.State>;
+    first: int64;
+    last: int64;
+    paused: bool;
+    slow: bool;
+    boxes: bool;
+    practice: bool;
+    automatic: bool;
+    single: bool;
+    sound: bool;
+
+    fn Record() {
+        let i = self.state.tick;
+        let slot = (i % Capacity) as int32;
+        if (slot == self.tape.Len()) { self.tape.Push(game.Copy(self.state)); }
+        else { self.tape.Set(slot,game.Copy(self.state)); }
+        self.last = i;
+        if (i-self.first >= Capacity) { self.first = i-Capacity+1; }
+    }
+
+    pub fn Reset(practice: bool, automatic: bool) {
+        let damage = self.state.damage;
+        let incoming = self.state.enemyDamage;
+        self.practice = practice;
+        self.automatic = automatic;
+        self.paused = false;
+        self.single = false;
+        if (practice) { self.state = game.Arena(); }
+        else { self.state = game.New(); }
+        if (!automatic) {
+            self.state.damage = damage;
+            self.state.enemyDamage = incoming;
+        }
+        self.first = 0;
+        self.Record();
+    }
+
+    pub fn Seek(tick: int64) {
+        if (tick < self.first || tick > self.last) { return; }
+        self.paused = true;
+        self.single = false;
+        self.state = game.Copy(self.tape.Get((tick%Capacity) as int32));
+    }
+
+    fn Tune(outgoing: bool, change: int64) {
+        var n = self.state.enemyDamage;
+        if (outgoing) { n = self.state.damage; }
+        n += change;
+        if (n < 1 || n > 5) { return; }
+        self.automatic = false;
+        if (outgoing) { self.state.damage = n; }
+        else { self.state.enemyDamage = n; }
+        self.Record();
+    }
+
+    pub fn Action(id: string) {
+        if (id == "pause") {
+            if (self.state.won) { self.Reset(self.practice,self.automatic); }
+            else { self.paused = !self.paused; self.single = false; }
+        }
+        if (id == "step") { self.single = true; self.paused = true; }
+        if (id == "back") { self.Seek(self.state.tick-1); }
+        if (id == "slow") { self.slow = !self.slow; }
+        if (id == "boxes") { self.boxes = !self.boxes; }
+        if (id == "audio") { self.sound = !self.sound; }
+        if (id == "arena") { self.Reset(true,false); }
+        if (id == "reset") { self.Reset(false,false); }
+        if (id == "demo") { self.Reset(false,true); }
+        if (id == "give-") { self.Tune(true,-1); }
+        if (id == "give+") { self.Tune(true,1); }
+        if (id == "take-") { self.Tune(false,-1); }
+        if (id == "take+") { self.Tune(false,1); }
+    }
+
+    pub fn Advance(dx: int64, jump: bool, attack: bool, aim: int64, dash: bool, focus: bool) {
+        self.Live(dx,jump,attack,aim,dash,focus,true);
+    }
+
+    pub fn Live(dx: int64, jump: bool, attack: bool, aim: int64, dash: bool, focus: bool, jumpHeld: bool) {
+        if (self.paused && !self.single) { return; }
+        self.single = false;
+        if (self.state.won) { self.paused = true; return; }
+        let manual = dx != 0 || jump || attack || dash || focus;
+        if (manual) { self.automatic = false; }
+        if (self.state.tick < self.last && !manual) {
+            self.state = game.Copy(self.tape.Get(((self.state.tick+1)%Capacity) as int32));
+        } else {
+            let deaths = self.state.deaths;
+            if (self.automatic) { self.state = route.Next(self.state); }
+            else { self.state = game.StepHeld(self.state,dx,jump,attack,aim,dash,focus,jumpHeld); }
+            if (self.practice && self.state.deaths > deaths) {
+                let next = game.Arena();
+                next.tick = self.state.tick;
+                next.deaths = self.state.deaths;
+                next.damage = self.state.damage;
+                next.enemyDamage = self.state.enemyDamage;
+                self.state = next;
+            }
+            self.Record();
+        }
+        if (self.state.won) { self.paused = true; }
+    }
+}
+
+pub fn New() -> Session {
+    let session = new Session { state:game.Arena(), tape:List.New(), first:0, last:0,
+        paused:true, slow:false, boxes:false, practice:true, automatic:false, single:false, sound:false };
+    session.Reset(true,false);
+    session.paused = true;
+    return session;
+}

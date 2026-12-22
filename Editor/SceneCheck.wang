@@ -1,0 +1,17 @@
+// Editor source validation is kept separate from game startup. It runs
+// against the project scene in memory and never writes an author's changes.
+import "../../BlackEngine/editor/src/Source.wang" as source;
+import "../src/Map.wang" as level;
+import fs;
+@Version("1")
+
+fn main() {
+    let world = fs.read_text("assets/main.scene");
+    Assert(source.SceneOk(world));
+    let rows = source.Rows(world);
+    Assert(rows.Len() == level.Count());
+    let ledge = source.Row(world,"3");
+    Assert(source.Str(ledge,"name") == "Watch");
+    Assert(source.Str(ledge,"mesh") == "cube");
+    Io.Println("BlackEngine editor scene validated, Watch ledge id=3");
+}

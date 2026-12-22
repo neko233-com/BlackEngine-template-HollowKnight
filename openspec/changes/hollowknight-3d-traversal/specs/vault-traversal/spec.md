@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Three-dimensional traversal
-The simulation SHALL check both horizontal axes on every landing and grant at most one additional jump after collecting the wing.
+The simulation SHALL check both horizontal axes on every landing and grant one additional jump per landing or successful aerial downstrike after collecting the wing.
 
 #### Scenario: Untrained jump
 - **WHEN** the courier tries to double jump east from spawn
@@ -27,7 +27,7 @@ The sample SHALL use one input tape across headless verification and native pres
 
 #### Scenario: Vary presentation rate
 - **WHEN** the fixed-step accumulator receives synthetic 30, 60, 120, 144 and 240 Hz intervals
-- **THEN** each run reaches the same state trace in 332 simulation ticks
+- **THEN** each run reaches the same state trace in 434 simulation ticks
 
 #### Scenario: Inspect key frames
 - **WHEN** the offline proof draws the start, pickup, leap, attack and completion

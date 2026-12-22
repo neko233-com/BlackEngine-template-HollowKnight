@@ -43,8 +43,8 @@ fn main() {
             Assert(s.y == 800 && s.spent && s.ground == -1);
             leap = Shot(view, s, "Leap");
         }
-        if (t == 269) {
-            Assert(s.ground == 3 && s.defeated && s.slash > 0 && !s.spent);
+        if (t == route.StrikeTick) {
+            Assert(s.ground == 3 && s.enemyHp == 4 && s.slash > 0 && s.freeze == 4);
             strike = Shot(view, s, "Strike");
         }
     }

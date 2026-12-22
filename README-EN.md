@@ -1,26 +1,22 @@
 # Lantern Vault
 
-[中文](README.md) · [World](src/World.wang) · [Route](src/Route.wang) · [Art sources](docs/Art.md)
+[中文](README.md) · [Combat](src/World.wang) · [Input recording](src/Route.wang) · [Artwork](docs/Art.md)
 
-![Lantern Vault opening frame](docs/Vault.png)
+![First impact in the project combat editor](docs/Combat.png)
 
-Explore a 3D cave through a 2D side camera. Walk left and jump across two gaps to collect the wing. Return to the crossing and double jump onto the eastern ridge. Slash the sentinel and jump to the beacon.
+Practice a side-view duel in a three-dimensional cavern. Strike the warden, dash through its dive, turn to counter and rebound from an aerial downstrike.
 
-## Run
+## Start the combat editor
 
-Use PowerShell 7.7+ and the host [Wang](https://github.com/neko233-com/wang) release compiler. Place [BlackEngine](https://github.com/neko233-com/BlackEngine) alongside this repository. Put the compiler in the sibling `wang/target/release` directory or set `WANG_EXE` to its absolute path.
+Use PowerShell 7.7+, an OpenGL desktop and a native [Wang](https://github.com/neko233-com/wang) release compiler. Place [BlackEngine](https://github.com/neko233-com/BlackEngine) alongside this checkout. Use the sibling `wang/target/release` directory or set `WANG_EXE` to the executable's absolute path. Omit `-Prepare` once the locked wang-gui dependency is ready.
 
 ```powershell
-pwsh -NoProfile -File ./run.ps1 -Mode verify
-pwsh -NoProfile -File ./run.ps1 -Prepare
-pwsh -NoProfile -File ./run.ps1 -Mode replay
-pwsh -NoProfile -File ./run.ps1 -Mode smoke
+pwsh -NoProfile -File ./run.ps1 -Mode editor -Prepare
+pwsh -NoProfile -File ./run.ps1 -Mode editor-check
 ```
 
-Verification is headless. The first window run uses `-Prepare` to resolve and verify wang-gui v0.4.0. Subsequent runs can omit it. The native window requires OpenGL.
+Press **P** to play. Move with **A/D**, tap or hold **Space** to jump, **J** to strike, **W+J** to cut upward and **S+J** in the air to rebound on contact. **K** dashes. Hold **L** while standing still to spend two energy on healing. **M** toggles audio. **B** starts practice, **R** starts the journey and **Esc** exits.
 
-Move with **A/D** or the left and right arrow keys. Press **Space** to jump and press again near the apex once you have the wing. Use **J** to strike. Falling preserves progress until **R** restarts the session. **Esc** exits.
+**Replay** shows the route. Press **T** for hit volumes and **N** for one tick. Click the timeline to revisit the last six seconds. At tick 268 increase **Your strike** by one and step. The warden should have three HP left. Changed input or damage branches the recording.
 
-The simulation uses 60 Hz Q8 steps. The path carries the player through X and Z with a single left or right input. Depth still matters for landings, combat and the lantern. The orthographic camera tracks the route without tilting the horizon. A 1280×720 software compositor combines the painted sky, procedural rocks, sprite atlas, moving lights and foreground silhouettes. OpenGL presents the result. Keep [editor geometry](assets/main.scene) and [collision geometry](src/Map.wang) aligned.
-
-On macOS with Apple M4 all nine cases passed on VM and native. AOT verified five PNG readbacks. The native replay ended at tick 332 with zero deaths and state hash `1649373006`. The smoke run checked two GPU scanlines and trace `478797278` across five simulated presentation rates. Windows, Linux and manual keyboard completion remain unverified.
+The project editor uses BlackEngine's GameFrames and fixed-step clock. On Apple M4, the editor check loaded the project with the engine's scene reader and finished the encounter at tick 434 with five HP, trace `2123614261` and state `883096865`. The desktop provided a 1920×953 client area. The separate scene reader succeeds in AOT but its upstream Source.wang has outstanding ownership diagnostics. The full Windows workspace, other systems and subjective input and audio quality remain unverified.

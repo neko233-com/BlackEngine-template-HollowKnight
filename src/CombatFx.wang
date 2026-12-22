@@ -1,0 +1,259 @@
+import "Frame.wang" as frame;
+import "Sprites.wang" as art;
+import "World.wang" as game;
+import "Hollow.wang" as air;
+@Version("1")
+
+fn Abs(n: int64) -> int64 {
+    if (n < 0) { return -n; }
+    return n;
+}
+
+// A tapered streak. Rasterize along the major axis, including the tips.
+fn Ray(img: frame.Image, x: int64, y: int64, dx: int64, dy: int64,
+       size: int64, color: int64, opacity: int64) {
+    let vertical = Abs(dy) > Abs(dx);
+    var length = Abs(dx);
+    if (vertical) { length = Abs(dy); }
+    var i: int64 = 0;
+    while (i < length) {
+        let px = x + dx*i/length;
+        let py = y + dy*i/length;
+        let w = 4*size*(length-i)/length;
+        var j = -w/4;
+        while (j <= w/4) {
+            var xx = px+j;
+            var yy = py;
+            if (vertical) { xx = px; yy = py+j; }
+            let k = air.Limit(w-4*Abs(j),0,4)*opacity/4;
+            frame.Blend(img,xx,yy,color/65536,color/256%256,color%256,k);
+            j += 1;
+        }
+        i += 1;
+    }
+}
+
+// Paint the actual sprite alpha, so hit flashes preserve the contour.
+// Lean is a shear about the feet, height is the compressed pose in pixels.
+pub fn Pose(img: frame.Image, cel: art.Sprite, x: int64, bottom: int64,
+            face: int64, lean: int64, height: int64, tint: int64, mix: int64) {
+    var y: int64 = 0;
+    while (y < height) {
+        let row = y*cel.h/height;
+        let anchor = x + lean*(height-y)/height;
+        var dx: int64 = 0;
+        while (dx < cel.w) {
+            let i = ((row*cel.w+dx)*4) as int32;
+            let a = cel.data[i+3] as int64;
+            if (a > 0) {
+                let r = ((cel.data[i] as int64)*(255-mix) + tint/65536*mix)/255;
+                let g = ((cel.data[i+1] as int64)*(255-mix) + tint/256%256*mix)/255;
+                let b = ((cel.data[i+2] as int64)*(255-mix) + tint%256*mix)/255;
+                frame.Blend(img,anchor+face*(dx-cel.pivot),bottom+y-height,r,g,b,a);
+            }
+            dx += 1;
+        }
+        y += 1;
+    }
+}
+
+fn Blade(img: frame.Image, x: int64, y: int64, face: int64, dir: int64,
+         reach: int64, span: int64, size: int64, opacity: int64) {
+    var i = -span;
+    while (i <= span) {
+        let u = (span*span-i*i)*1024/(span*span);
+        let sweep = u*(1536-u/2)/1024;
+        let distance = 8 + sweep*(reach-8)/1024 + i/7;
+        let width = 1 + size*u*(span*2-i)/(span*2048);
+        var j = -width*3;
+        while (j < width) {
+            var px = x+face*(distance+j);
+            var py = y+i;
+            if (dir != 0) {
+                px = x+face*i;
+                py = y-dir*(distance+j);
+            }
+            let d = Abs(j);
+            if (d < width/2) {
+                frame.Blend(img,px,py,248,255,241,opacity);
+            } else {
+                let intensity = (3*width-d)*opacity/(4*width);
+                frame.Blend(img,px,py,99,234,255,intensity);
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+}
+
+pub fn Slash(img: frame.Image, x: int64, y: int64, s: game.State) {
+    if (s.slash <= 0) { return; }
+    let elapsed = game.SlashTicks - s.slash;
+    let radius = game.SlashRadius*86/256;
+    let extent = radius - 16 + elapsed*5;
+    let light = air.Limit(105+s.slash*54,0,255);
+    let face = s.slashFace;
+    let dir = s.slashDir;
+    Blade(img,x,y,face,dir,extent-37,74,7,light/3);
+    Blade(img,x,y,face,dir,extent+13,93,3,light/2);
+    Blade(img,x,y,face,dir,extent,97+elapsed*3,10+s.slash,light);
+    var j: int64 = 0;
+    while (j < 8) {
+        let k = (j*47+elapsed*14)%162-81;
+        let offset = extent-k*k/87+(j*17)%41-20;
+        if (dir == 0) {
+            Ray(img,x+face*offset,y+k,-face*k/4,16,2,0xdbfffc,light);
+        } else {
+            Ray(img,x+face*k,y-dir*offset,face*16,dir*k/4,2,0xdbfffc,light);
+        }
+        j += 1;
+    }
+}
+
+// A compact starburst followed by free-flying sparks, sampled from the
+// remaining effect time. Hit stop also stops particle motion.
+pub fn Burst(img: frame.Image, x: int64, y: int64, age: int64, hurt: bool) {
+    var accent: int64 = 0xffc955;
+    if (hurt) { accent = 0xff483e; }
+    if (age < 6) {
+        let k = (6-age)*35;
+        air.Light(img,x,y,87,accent,k*2/3);
+        air.Light(img,x,y,36,0xfff6d7,k);
+        Ray(img,x,y,93,-58,7,0xfff9dc,k);
+        Ray(img,x,y,-66,42,6,0xfff9dc,k);
+        Ray(img,x,y,-25,-65,4,0xfff9dc,k);
+        Ray(img,x,y,20,52,4,0xfff9dc,k);
+    }
+    var i: int64 = 0;
+    while (i < 26) {
+        let vx = (i*43+i*i*17)%39-19;
+        let vy = (i*31+i*i*9)%33-21;
+        let offset = age+1;
+        let px = x + vx*offset*3/4;
+        let py = y + vy*offset*3/4 + age*age/2;
+        let alpha = air.Limit(335-age*24,0,255);
+        air.Light(img,px,py,8+i%6,accent,alpha/3);
+        Ray(img,px,py,-vx,-vy+age,2+i%3,accent,alpha);
+        Ray(img,px,py,-vx/2,-vy/2,2,0xfffce7,alpha);
+        i += 1;
+    }
+}
+
+pub fn Dash(img: frame.Image, stride: art.Sprite, x: int64, y: int64, s: game.State) {
+    let face = s.face;
+    let count = air.Limit(game.DashTime-s.dashTicks+1,1,4);
+    var i = count;
+    while (i > 0) {
+        let xx = x-face*i*27;
+        art.Paint(img,stride,xx,y,face,122-i*24);
+        i -= 1;
+    }
+    i = 0;
+    while (i < 14) {
+        let k = (i*23+s.dashTicks*13)%79;
+        Ray(img,x-face*(k/3),y-k-13,-face*(count*26+i*5),k/8-5,2,0x9afdf9,110+i*9);
+        i += 1;
+    }
+}
+
+pub fn Focus(img: frame.Image, x: int64, y: int64, ticks: int64) {
+    let power = ticks*120/game.FocusTime;
+    air.Light(img,x,y-48,109,0x5affc9,32+power/2);
+    var i: int64 = 0;
+    while (i < 17) {
+        let k = (ticks*3+i*43)%117;
+        let dx = (i*53%127-63)*(124-k)/120;
+        let px = x+dx;
+        let py = y-k;
+        air.Light(img,px,py,11,0x7dffe3,80+power);
+        Ray(img,px,py,dx/10,8+k%11,2,0xd7fff6,210);
+        i += 1;
+    }
+    var d: int64 = -67;
+    while (d <= 67) {
+        let a = (4489-d*d)*192/4489;
+        let dy = (4489-d*d)*9/4489;
+        frame.Blend(img,x+d,y+dy,135,255,211,a);
+        frame.Blend(img,x+d,y-dy,147,255,237,a);
+        d += 1;
+    }
+}
+
+// The guardian faces left in the sheet. The eye remains anchored to the
+// original cel through the crouch, lunge and recoil.
+pub fn Warden(img: frame.Image, guard: art.Sprite, x: int64, y: int64, wave: int64, s: game.State) {
+    let f = s.enemyFace;
+    var lean: int64 = 0;
+    var height = guard.h;
+    var floor = y-12+wave/3;
+    var tint: int64 = 0xff3429;
+    var mix: int64 = 0;
+    var glow: int64 = 114;
+    if (s.enemyPhase == 1) {
+        let tense = game.TellTime-s.enemyTimer;
+        lean = -f*tense;
+        height -= tense;
+        floor = y-3;
+        mix = 18+tense*3;
+        glow = 130+tense*5;
+        let reach = 46+tense*7;
+        Ray(img,x,y-47,reach*f,0,4,0xff5050,125);
+        Ray(img,x,y-47,reach*f,0,1,0xffdb77,245);
+        var j: int64 = 0;
+        while (j < 5) {
+            let d = (s.tick*3+13*j)%74;
+            Ray(img,x-f*d,y-30-j*19,-f*18,-6,3,0xff754b,215);
+            j += 1;
+        }
+    }
+    if (s.enemyPhase == 2) {
+        floor = y-5;
+        height = 104;
+        lean = 42*f;
+        mix = 39;
+        glow = 190;
+        var i: int64 = 0;
+        while (i < 13) {
+            let n = (i*31+s.tick*11)%78;
+            Ray(img,x+f*27,y-18-n,-f*(93+n),n/6-8,2+i%3,0xff3a37,172);
+            i += 1;
+        }
+    }
+    if (s.enemyPhase == 3) {
+        floor = y;
+        lean = -17*f;
+        height = 103 + air.Limit(34-s.enemyTimer,0,34);
+        glow = 65;
+    }
+    if (s.enemyPhase == 4) {
+        lean = -f*s.enemyTimer*6;
+        floor = y-19-s.enemyTimer*2;
+    }
+    if (s.hitFx > 7) {
+        tint = 0xfff6da;
+        mix = (s.hitFx-7)*40;
+    }
+    air.Light(img,x,floor-height/2,117,0xff2947,glow/2);
+    Pose(img,guard,x,floor,-f,lean,height,tint,mix);
+    let eyeX = x + 34*f + lean*45/100;
+    let eyeY = floor-height*45/100;
+    air.Light(img,eyeX,eyeY,47,0xff1423,glow);
+    air.Light(img,eyeX,eyeY,13,0xffce69,glow);
+    if (s.enemyPhase == 1 || s.enemyPhase == 2) {
+        Ray(img,eyeX,eyeY,83*f,0,3,0xffdf6e,glow);
+        Ray(img,eyeX,eyeY,-46*f,0,2,0xffb446,glow);
+    }
+    if (s.enemyPhase == 3) {
+        var j: int64 = 0;
+        while (j < 3) {
+            let p = (s.tick*3+j*40)%120;
+            let dx = 30-Abs(60-p);
+            let py = floor-height-7-dx*dx/110;
+            Ray(img,x+dx,py,0,-7,3,0xffdc8c,233);
+            Ray(img,x+dx,py,0,7,3,0xffdc8c,233);
+            Ray(img,x+dx,py,5,0,2,0xffdc8c,240);
+            Ray(img,x+dx,py,-5,0,2,0xffdc8c,240);
+            j += 1;
+        }
+    }
+}

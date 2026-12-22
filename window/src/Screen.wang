@@ -15,7 +15,7 @@ pub class Screen {
     bind: ptr;
     update: ptr;
 
-    pub fn Draw(v: gui.Ui, pixels: bytes) {
+    pub fn DrawIn(v: gui.Ui, pixels: bytes, x: int64, y: int64, w: int64, h: int64) {
         let t = self.texture;
         let limit = pixels.Len();
         let bits = self.bits;
@@ -37,13 +37,18 @@ pub class Screen {
         gui.begin(v);
         Ptr.CallVoid(self.bind, 3553, t.image.id);
         Ptr.CallVoid(self.update, 3553, 0, 0, 0, t.width, t.height, 6408, 5121, self.bits);
-        var w = v.width;
-        var h = w * t.height / t.width;
-        if (h > v.height) { h = v.height; w = h * t.width / t.height; }
-        gui.box(v, 0, 0, v.width, v.height, 0);
-        gui.regions_begin(v, t, w % t.width == 0 && h % t.height == 0);
-        gui.region(v, t, 0, 0, t.width, t.height, (v.width-w)/2, (v.height-h)/2, w, h);
+        gui.box(v,0,0,v.width,v.height,0x0c1017);
+        gui.regions_begin(v,t,w%t.width == 0 && h%t.height == 0);
+        gui.region(v,t,0,0,t.width,t.height,x,y,w,h);
         gui.regions_end(v);
+    }
+
+    pub fn Draw(v: gui.Ui, pixels: bytes) {
+        let t = self.texture;
+        var w = v.width;
+        var h = w*t.height/t.width;
+        if (h > v.height) { h = v.height; w = h*t.width/t.height; }
+        self.DrawIn(v,pixels,(v.width-w)/2,(v.height-h)/2,w,h);
     }
 
     // Smoke mode only. Read the centre scanline before swapping. At integer

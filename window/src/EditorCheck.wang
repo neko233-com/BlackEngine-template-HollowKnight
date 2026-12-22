@@ -1,0 +1,122 @@
+import gui;
+import png;
+import fs;
+import checksum;
+import "Panel.wang" as panel;
+import "../../Editor/Session.wang" as lab;
+import "../../src/World.wang" as game;
+import "../../src/Route.wang" as route;
+import "../../src/Render.wang" as art;
+import "../../src/Proof.wang" as proof;
+
+@Version("1")
+
+fn Click(v: gui.Ui,b: lab.Session,id: string) {
+    var i: int32 = 0;
+    while (i < v.hits.Len()) {
+        let r = v.hits.Get(i);
+        if (r.id == id) {
+            Assert(r.x >= 0 && r.y >= 0 && r.x+r.w <= v.width && r.y+r.h <= v.height);
+            panel.Click(v,b,id,r.x+r.w/2);
+            return;
+        }
+        i += 1;
+    }
+    Panic("missing editor control " + id);
+}
+
+fn Capture(v: gui.Ui) {
+    gui.clip(v,0,0,0,0);
+    let read = gui.gl_proc("glReadPixels");
+    Assert(!Ptr.IsNull(read));
+    let count = v.width*v.height*4;
+    let p = Ptr.Alloc(count);
+    Assert(!Ptr.IsNull(p));
+    Ptr.CallVoid(read,0,0,v.width,v.height,6408,5121,p);
+    Assert(Ptr.CallI32(gui.gl_proc("glGetError")) == 0);
+    let data = Bytes.New(count as int32);
+    var y: int64 = 0;
+    var bright: int64 = 0;
+    while (y < v.height) {
+        var x: int64 = 0;
+        while (x < v.width) {
+            let src = Ptr.Add(p,((v.height-y-1)*v.width+x)*4);
+            let dst = ((y*v.width+x)*4) as int32;
+            data[dst] = Ptr.LoadU8(src) as int32;
+            data[dst+1] = Ptr.LoadU8(Ptr.Add(src,1)) as int32;
+            data[dst+2] = Ptr.LoadU8(Ptr.Add(src,2)) as int32;
+            data[dst+3] = 255;
+            if (data[dst+1] > 160) { bright += 1; }
+            x += 1;
+        }
+        y += 1;
+    }
+    Ptr.Free(p);
+    Assert(bright > 1024);
+    let w = v.width as int32;
+    let h = v.height as int32;
+    let file = png.encode_rgba8(data,0,w,h,w*4,png.encoded_len_rgba8(w,h));
+    Assert(file.ok);
+    fs.write_byte_buf("build/shots/Editor.png",file.data);
+    Io.Println("editor {w}x{h} GPU frame crc={checksum.crc32(data)}");
+}
+
+// Exercise actual hit registrations in a live, silent editor window. The
+// replay is a recording of buttons, never a sequence of world mutations.
+pub fn AfterDraw(v: gui.Ui,b: lab.Session,view: art.View,frame: int64) {
+    if (frame == 0) {
+        Assert(b.paused && b.state.tick == 0);
+        Click(v,b,"slow"); Assert(b.slow); Click(v,b,"slow");
+        Click(v,b,"boxes"); Assert(b.boxes);
+        Click(v,b,"give+"); Click(v,b,"take+");
+        Assert(b.state.damage == 2 && b.state.enemyDamage == 2);
+        Click(v,b,"step");
+        b.Advance(0,false,true,0,false,false);
+        Assert(b.paused && b.state.windup == 3);
+        b.Advance(0,false,false,0,false,false);
+        Assert(b.state.tick == 1);
+        return;
+    }
+    if (frame <= 3) {
+        Click(v,b,"step");
+        b.Advance(0,false,false,0,false,false);
+        return;
+    }
+    if (frame == 4) {
+        Assert(b.state.enemyHp == 3 && b.state.freeze == 4);
+        Click(v,b,"back"); Assert(b.state.enemyHp == 5);
+        Click(v,b,"step"); b.Advance(0,false,false,0,false,false);
+        Assert(b.state.enemyHp == 3);
+        Click(v,b,"give-"); Click(v,b,"take-");
+        Click(v,b,"arena"); Assert(b.practice && b.state.tick == 0);
+        Click(v,b,"reset"); Assert(!b.practice && !b.state.wing);
+        Click(v,b,"demo"); Assert(b.automatic && !b.paused);
+        Click(v,b,"boxes");
+        return;
+    }
+    if (b.state.tick == route.StrikeTick) {
+        Assert(b.state.enemyHp == 4 && b.state.freeze == 4);
+        let imageHash = proof.Save(view.img,"build/shots/Strike.png");
+        art.Draw(view,b.state,1.0);
+        proof.CheckRepeat(view.img,"build/shots/Strike.png",imageHash);
+        Capture(v);
+    }
+    if (b.state.tick == 350) {
+        Assert(b.state.slashDir < 0 && b.state.hitFx > 0 && b.state.vy > 0);
+        let imageHash = proof.Save(view.img,"build/shots/Rebound.png");
+        art.Draw(view,b.state,1.0);
+        proof.CheckRepeat(view.img,"build/shots/Rebound.png",imageHash);
+    }
+    if (b.state.won) {
+        Assert(game.Hash(b.state) == route.StateGoal && b.state.deaths == 0);
+        Click(v,b,"seek");
+        Assert(b.paused && b.state.tick < b.last);
+        Assert(game.Hash(b.state) == game.Hash(route.Until(b.state.tick)));
+        b.Seek(route.StrikeTick-1);
+        Click(v,b,"give+");
+        Click(v,b,"step");
+        b.Advance(1,false,false,0,false,false);
+        Assert(b.state.enemyHp == 3 && b.last == route.StrikeTick);
+        Io.Println("inspector, hit stop, seek, branch and rebound passed");
+    }
+}

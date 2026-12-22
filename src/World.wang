@@ -2,51 +2,200 @@ import "Map.wang" as level;
 
 @Version("1")
 
+pub let MaxHp: int64 = 5;
+pub let EnemyMaxHp: int64 = 5;
+pub let MaxEnergy: int64 = 6;
+pub let FocusTime: int64 = 40;
+pub let FocusCost: int64 = 2;
+pub let SlashRadius: int64 = 432;
+pub let SlashTicks: int64 = 5;
+pub let DashTime: int64 = 8;
+pub let DashDelay: int64 = 30;
+pub let TellTime: int64 = 24;
+pub let CoyoteTime: int64 = 4;
+let Buffer: int64 = 6;
+let BeaconRadius: int64 = 224;
+
+fn Dec(value: int64) -> int64 {
+    if (value > 0) { return value - 1; }
+    return 0;
+}
+
+fn Clamp(value: int64, low: int64, high: int64) -> int64 {
+    if (value < low) { return low; }
+    if (value > high) { return high; }
+    return value;
+}
+
+fn Sign(value: int64) -> int64 {
+    if (value < 0) { return -1; }
+    return 1;
+}
+
+fn Within(dx: int64, dz: int64, radius: int64) -> bool {
+    return dx * dx + dz * dz <= radius * radius;
+}
+
 // One tick is 1/60 s. Positions and displacements are Q8, with +Y up.
 pub class State {
     tick: int64;
     x: int64; y: int64; z: int64;
     vy: int64; ground: int64; face: int64;
+    coyote: int64; jumpRise: bool;
     wing: bool; spent: bool;
-    enemyZ: int64; slash: int64;
     defeated: bool; won: bool; deaths: int64;
+    hp: int64; energy: int64; focusTicks: int64;
+    damage: int64; enemyDamage: int64;
+    invuln: int64; freeze: int64; recoil: int64;
+    windup: int64; slash: int64; recovery: int64; connected: bool;
+    slashDir: int64; slashFace: int64;
+    dashTicks: int64; dashCooldown: int64; airDash: bool;
+    queuedAttack: int64; queuedAim: int64; queuedJump: int64; queuedDash: int64;
+    enemyX: int64; enemyY: int64; enemyZ: int64;
+    enemyHp: int64; enemyPhase: int64; enemyTimer: int64; enemyFace: int64;
+    hitFx: int64; hurtFx: int64; hitX: int64; hitY: int64;
 
-    fn Respawn() {
-        let home = level.At(0);
-        self.x = home.x;
-        self.y = home.y;
-        self.z = home.z;
-        self.vy = 0;
-        self.ground = 0;
-        self.spent = false;
-        self.slash = 0;
-        self.deaths += 1;
+    fn SetEnemy(phase: int64, time: int64) {
+        self.enemyPhase = phase;
+        self.enemyTimer = time;
     }
 
-    fn Move(dx: int64, jump: bool) {
-        if (dx != 0) { self.face = dx; }
-        // Difference of quantized endpoints avoids drift on a round trip.
-        // A separate depth offset survives movement and still affects contacts.
-        let before = level.Depth(self.x);
-        self.x += dx * 24;
-        self.z += level.Depth(self.x) - before;
-
-        // First displacement 39, then 37, ... . Each impulse rises 400 in 20 ticks.
-        if (jump && (self.ground >= 0 || (self.wing && !self.spent))) {
-            self.spent = self.ground < 0;
-            self.vy = 39;
-        } else if (self.ground >= 0) {
-            self.vy = -1;
-        } else {
-            self.vy -= 2;
+    // Patrol, wind up above the deck, dive along the telegraphed line,
+    // rest, or stagger. A committed dive cannot be repeatedly interrupted.
+    fn Warden() {
+        if (self.defeated) { return; }
+        let ledge = level.At(3);
+        let target = self.x >= ledge.x - ledge.hx - 64 &&
+            self.x <= ledge.x + ledge.hx + 64 && self.y >= ledge.y - 96;
+        self.enemyTimer = Dec(self.enemyTimer);
+        self.enemyY = ledge.y;
+        if (self.enemyPhase == 0) {
+            if (target) {
+                self.enemyFace = Sign(self.x - self.enemyX);
+                self.SetEnemy(1, TellTime);
+            } else {
+                if (self.enemyX <= ledge.x - 112) { self.enemyFace = 1; }
+                if (self.enemyX >= ledge.x + 112) { self.enemyFace = -1; }
+                self.enemyX += self.enemyFace * 3;
+            }
+        } else if (self.enemyPhase == 1) {
+            self.enemyY += (TellTime - self.enemyTimer) * 10;
+            if (self.enemyTimer == 0) { self.SetEnemy(2, 11); }
+        } else if (self.enemyPhase == 2) {
+            self.enemyY += self.enemyTimer * 20;
+            self.enemyX += self.enemyFace * 54;
+            if (self.enemyTimer == 0) { self.SetEnemy(3, 32); }
+        } else if (self.enemyTimer == 0) {
+            self.SetEnemy(0, 0);
         }
+        self.enemyX = Clamp(self.enemyX, ledge.x - ledge.hx + 104, ledge.x + ledge.hx - 104);
+        self.enemyZ = level.Depth(self.enemyX);
+    }
+
+    fn Queue(jump: bool, attack: bool, aim: int64, dash: bool) {
+        if (jump) { self.queuedJump = Buffer; }
+        if (dash) { self.queuedDash = Buffer; }
+        if (attack) {
+            self.queuedAttack = Buffer;
+            self.queuedAim = Clamp(aim, -1, 1);
+        }
+    }
+
+    fn AdvanceBlade() {
+        if (self.windup > 0) {
+            self.windup -= 1;
+            if (self.windup == 0) { self.slash = SlashTicks; }
+        } else if (self.slash > 0) {
+            self.slash -= 1;
+            if (self.slash == 0) { self.recovery = 10; }
+        } else {
+            self.recovery = Dec(self.recovery);
+        }
+    }
+
+    fn Act(dx: int64, focus: bool) {
+        self.hitFx = Dec(self.hitFx);
+        self.hurtFx = Dec(self.hurtFx);
+        self.invuln = Dec(self.invuln);
+        self.dashTicks = Dec(self.dashTicks);
+        self.dashCooldown = Dec(self.dashCooldown);
+        self.AdvanceBlade();
+        if (self.dashTicks == 0 && self.hurtFx <= 8) {
+            if (dx != 0) { self.face = dx; }
+            if (self.queuedDash > 0 && self.dashCooldown == 0 && !self.airDash &&
+                self.windup == 0 && self.slash == 0) {
+                self.dashTicks = DashTime;
+                self.dashCooldown = DashDelay;
+                self.coyote = 0;
+                self.jumpRise = false;
+                self.airDash = self.ground < 0;
+                self.queuedDash = 0;
+                self.recovery = 0;
+            } else {
+                let fromFloor = self.ground >= 0 || self.coyote > 0;
+                if (self.queuedJump > 0 && (fromFloor || (self.wing && !self.spent))) {
+                    self.spent = !fromFloor;
+                    self.coyote = 0;
+                    self.jumpRise = true;
+                    self.vy = 41;
+                    self.ground = -1;
+                    self.queuedJump = 0;
+                }
+                if (self.queuedAttack > 0 && self.windup + self.slash + self.recovery == 0) {
+                    self.slashDir = self.queuedAim;
+                    if (self.ground >= 0 && self.slashDir < 0) { self.slashDir = 0; }
+                    self.slashFace = self.face;
+                    self.windup = 3;
+                    self.connected = false;
+                    self.queuedAttack = 0;
+                }
+            }
+        }
+        self.queuedJump = Dec(self.queuedJump);
+        self.queuedAttack = Dec(self.queuedAttack);
+        self.queuedDash = Dec(self.queuedDash);
+        if (focus && dx == 0 && self.ground >= 0 && self.energy >= FocusCost &&
+            self.hp < MaxHp && self.dashTicks + self.windup + self.slash + self.recovery + self.hurtFx == 0) {
+            self.focusTicks += 1;
+            if (self.focusTicks == FocusTime) {
+                self.energy -= FocusCost;
+                self.hp += 1;
+                self.focusTicks = 0;
+            }
+        } else {
+            self.focusTicks = 0;
+        }
+    }
+
+    fn Move(dx: int64, jumpHeld: bool) {
+        let walking = self.ground >= 0 && dx != 0 && self.dashTicks == 0 &&
+            self.recoil == 0 && self.hurtFx == 0;
+        self.coyote = Dec(self.coyote);
+        // Only a voluntary ascent can be shortened. Re-pressing without a
+        // new jump cannot restore the discarded vertical speed.
+        if (self.jumpRise && !jumpHeld) {
+            if (self.vy > 21) { self.vy = 21; }
+            self.jumpRise = false;
+        }
+        // Difference of endpoints preserves independent depth offsets.
+        let before = level.Depth(self.x);
+        if (self.dashTicks > 0) {
+            self.x += self.face * 76;
+            self.vy = 0;
+        } else {
+            if (self.hurtFx <= 8) { self.x += dx * 24; }
+            self.x += self.recoil;
+            self.recoil = self.recoil * 2 / 3;
+            // Jump displacements 39, 37, ... rise 400 in 20 ticks.
+            if (self.ground >= 0) { self.vy = -1; } else { self.vy -= 2; }
+        }
+        self.z += level.Depth(self.x) - before;
         let top = self.y;
         self.y += self.vy;
         self.ground = -1;
         if (self.vy > 0) { return; }
-
-        // One-way tops. Pick the highest plane crossed under the feet, with
-        // earlier platform ids winning ties. Both horizontal axes must overlap.
+        self.jumpRise = false;
+        // One-way tops, highest plane first with stable id tie breaking.
         var id: int64 = 0;
         while (id < level.Count()) {
             let p = level.At(id);
@@ -57,16 +206,64 @@ pub class State {
                 self.ground = id;
                 self.vy = 0;
                 self.spent = false;
+                self.airDash = false;
             }
             id += 1;
         }
+        if (self.ground >= 0) {
+            self.coyote = 0;
+        } else if (walking) {
+            self.coyote = CoyoteTime;
+        }
+    }
+
+    fn Strike(dx: int64) {
+        self.connected = true;
+        self.hitX = self.enemyX;
+        self.hitY = self.enemyY + 148;
+        self.hitFx = 12;
+        self.freeze = 4;
+        self.energy = Clamp(self.energy + 1, 0, MaxEnergy);
+        self.enemyHp = Clamp(self.enemyHp - self.damage, 0, EnemyMaxHp);
+        self.defeated = self.enemyHp == 0;
+        if (self.slashDir < 0) {
+            self.ground = -1;
+            self.coyote = 0;
+            self.jumpRise = false;
+            self.vy = 34;
+            self.spent = false;
+            self.airDash = false;
+        } else {
+            self.recoil = -Sign(dx) * 15;
+        }
+        if (self.enemyPhase != 2 && (self.enemyPhase != 1 || self.enemyTimer > 14)) {
+            let p = level.At(3);
+            self.enemyX = Clamp(self.enemyX + Sign(dx) * 58, p.x - p.hx + 104, p.x + p.hx - 104);
+            self.enemyZ = level.Depth(self.enemyX);
+            self.SetEnemy(4, 7);
+        }
+    }
+
+    fn Hurt(dx: int64) {
+        self.hp = Clamp(self.hp - self.enemyDamage, 0, MaxHp);
+        self.invuln = 54;
+        self.hurtFx = 16;
+        self.freeze = 4;
+        self.recoil = -Sign(dx) * 36;
+        self.vy = 16;
+        self.coyote = 0;
+        self.jumpRise = false;
+        self.ground = -1;
+        self.windup = 0;
+        self.slash = 0;
+        self.recovery = 0;
+        self.focusTicks = 0;
+        self.queuedAttack = 0;
+        self.queuedJump = 0;
+        self.queuedDash = 0;
     }
 
     fn Interact() {
-        if (self.y < -768) {
-            self.Respawn();
-            return;
-        }
         if (self.ground == 2 || self.ground == 4) {
             let p = level.At(self.ground);
             if (Within(self.x - p.x, self.z - p.z, BeaconRadius)) {
@@ -75,61 +272,106 @@ pub class State {
             }
         }
         if (self.defeated) { return; }
-        let ridge = level.At(3);
-        let dx = self.x - ridge.x;
-        let dy = self.y - ridge.y;
-        let dz = self.z - self.enemyZ;
-        // A landed strike takes priority over contact on the same tick.
-        if (self.wing && self.slash > 0 && dy >= -256 && dy <= 256 && Within(dx, dz, SlashRadius)) {
-            self.defeated = true;
-        } else if (dy >= -192 && dy <= 192 && Within(dx, dz, TouchRadius)) {
-            self.Respawn();
+        let dx = self.enemyX - self.x;
+        let dy = self.enemyY - self.y;
+        let dz = self.enemyZ - self.z;
+        if (self.wing && self.slash > 0 && !self.connected && InSwing(self, dx, dy, dz)) {
+            self.Strike(dx);
+            return;
         }
+        if (self.invuln > 0 || self.dashTicks > 0 || self.enemyPhase == 4) { return; }
+        if (InContact(self, dx, dy, dz)) { self.Hurt(dx); }
     }
 }
 
-pub let SlashRadius: int64 = 432;
-pub let SlashTicks: int64 = 10;
-let TouchRadius: int64 = 154;
-let BeaconRadius: int64 = 224;
+// Shared with the editor overlay. Deltas run from player feet to enemy feet.
+pub fn InSwing(s: State, dx: int64, dy: int64, dz: int64) -> bool {
+    if (s.slashDir > 0) { return dy >= 0 && dy <= SlashRadius && Within(dx, dz, 238); }
+    if (s.slashDir < 0) { return dy < 0 && dy >= -SlashRadius && Within(dx, dz, 238); }
+    return dx * s.slashFace >= 0 && dy >= -200 && dy <= 220 && Within(dx, dz, SlashRadius);
+}
 
-fn Patrol(tick: int64) -> int64 {
-    var phase = tick % 192;
-    if (phase > 96) { phase = 192 - phase; }
-    return level.At(3).z + phase * 260 / 96 - 130;
+pub fn InContact(s: State, dx: int64, dy: int64, dz: int64) -> bool {
+    var radius: int64 = 134;
+    if (s.enemyPhase == 2) { radius = 224; }
+    return dy >= -200 && dy <= 196 && Within(dx, dz, radius);
 }
 
 pub fn New() -> State {
-    let home = level.At(0);
+    let p = level.At(3);
     return new State {
-        tick: 0, x: home.x, y: home.y, z: home.z,
-        vy: 0, ground: 0, face: 1, wing: false, spent: false,
-        enemyZ: Patrol(0), slash: 0, defeated: false, won: false, deaths: 0
+        tick: 0, x: 0, y: 0, z: 0, vy: 0, ground: 0, face: 1,
+        coyote: 0, jumpRise: false,
+        wing: false, spent: false, defeated: false, won: false, deaths: 0,
+        hp: MaxHp, energy: 0, focusTicks: 0, damage: 1, enemyDamage: 1,
+        invuln: 0, freeze: 0, recoil: 0,
+        windup: 0, slash: 0, recovery: 0, connected: false, slashDir: 0, slashFace: 1,
+        dashTicks: 0, dashCooldown: 0, airDash: false,
+        queuedAttack: 0, queuedAim: 0, queuedJump: 0, queuedDash: 0,
+        enemyX: p.x + 64, enemyY: p.y, enemyZ: level.Depth(p.x + 64),
+        enemyHp: EnemyMaxHp, enemyPhase: 0, enemyTimer: 0, enemyFace: -1,
+        hitFx: 0, hurtFx: 0, hitX: 0, hitY: 0
     };
 }
 
-fn Snapshot(s: State) -> State {
+pub fn Arena() -> State {
+    let s = New();
+    s.wing = true;
+    s.ground = 3;
+    s.x = s.enemyX - 416;
+    s.y = s.enemyY;
+    s.z = level.Depth(s.x);
+    return s;
+}
+
+pub fn Copy(s: State) -> State {
     return new State {
-        tick: s.tick, x: s.x, y: s.y, z: s.z,
-        vy: s.vy, ground: s.ground, face: s.face, wing: s.wing, spent: s.spent,
-        enemyZ: s.enemyZ, slash: s.slash, defeated: s.defeated, won: s.won, deaths: s.deaths
+        tick: s.tick, x: s.x, y: s.y, z: s.z, vy: s.vy, ground: s.ground, face: s.face,
+        coyote: s.coyote, jumpRise: s.jumpRise,
+        wing: s.wing, spent: s.spent, defeated: s.defeated, won: s.won, deaths: s.deaths,
+        hp: s.hp, energy: s.energy, focusTicks: s.focusTicks, damage: s.damage, enemyDamage: s.enemyDamage,
+        invuln: s.invuln, freeze: s.freeze, recoil: s.recoil,
+        windup: s.windup, slash: s.slash, recovery: s.recovery, connected: s.connected,
+        slashDir: s.slashDir, slashFace: s.slashFace,
+        dashTicks: s.dashTicks, dashCooldown: s.dashCooldown, airDash: s.airDash,
+        queuedAttack: s.queuedAttack, queuedAim: s.queuedAim, queuedJump: s.queuedJump, queuedDash: s.queuedDash,
+        enemyX: s.enemyX, enemyY: s.enemyY, enemyZ: s.enemyZ,
+        enemyHp: s.enemyHp, enemyPhase: s.enemyPhase, enemyTimer: s.enemyTimer, enemyFace: s.enemyFace,
+        hitFx: s.hitFx, hurtFx: s.hurtFx, hitX: s.hitX, hitY: s.hitY
     };
 }
 
-fn Within(dx: int64, dz: int64, radius: int64) -> bool {
-    return dx * dx + dz * dz <= radius * radius;
+// dx and aim are signed unit axes. Jump, attack and dash are press edges.
+pub fn Step(s: State, dx: int64, jump: bool, attack: bool, aim: int64, dash: bool, focus: bool) -> State {
+    return StepHeld(s, dx, jump, attack, aim, dash, focus, true);
 }
 
-// dx is -1, 0 or +1. Jump and attack are press edges, never held levels.
-pub fn Step(s: State, dx: int64, jump: bool, attack: bool) -> State {
-    let n = Snapshot(s);
+pub fn StepHeld(s: State, dx: int64, jump: bool, attack: bool, aim: int64,
+                dash: bool, focus: bool, jumpHeld: bool) -> State {
+    let n = Copy(s);
     if (s.won) { return n; }
     n.tick += 1;
-    if (!n.defeated) { n.enemyZ = Patrol(n.tick); }
-    if (n.slash > 0) { n.slash -= 1; }
-    if (attack && n.slash == 0) { n.slash = SlashTicks; }
-    n.Move(dx, jump);
+    n.Queue(jump, attack, aim, dash);
+    if (n.freeze > 0) {
+        n.freeze -= 1;
+        return n;
+    }
+    let axis = Clamp(dx, -1, 1);
+    n.Act(axis, focus);
+    n.Move(axis, jumpHeld);
+    n.Warden();
     n.Interact();
+    if (n.y < -768 || n.hp <= 0) {
+        let fresh = New();
+        fresh.tick = n.tick;
+        fresh.deaths = n.deaths + 1;
+        fresh.wing = n.wing;
+        fresh.defeated = n.defeated;
+        if (fresh.defeated) { fresh.enemyHp = 0; }
+        fresh.damage = n.damage;
+        fresh.enemyDamage = n.enemyDamage;
+        return fresh;
+    }
     return n;
 }
 
@@ -144,15 +386,25 @@ pub fn Hash(s: State) -> int64 {
     if (s.spent) { flags += 2; }
     if (s.defeated) { flags += 4; }
     if (s.won) { flags += 8; }
+    if (s.airDash) { flags += 16; }
+    if (s.connected) { flags += 32; }
+    if (s.jumpRise) { flags += 64; }
     var h = Mix(7, s.tick);
-    h = Mix(h, s.x);
-    h = Mix(h, s.y);
-    h = Mix(h, s.z);
-    h = Mix(h, s.vy);
-    h = Mix(h, s.ground);
-    h = Mix(h, s.face);
-    h = Mix(h, s.enemyZ);
-    h = Mix(h, s.slash);
-    h = Mix(h, s.deaths);
+    h = Mix(h, s.x); h = Mix(h, s.y); h = Mix(h, s.z);
+    h = Mix(h, s.vy); h = Mix(h, s.ground); h = Mix(h, s.face);
+    h = Mix(h, s.coyote);
+    h = Mix(h, s.deaths); h = Mix(h, s.hp); h = Mix(h, s.energy);
+    h = Mix(h, s.focusTicks); h = Mix(h, s.damage); h = Mix(h, s.enemyDamage);
+    h = Mix(h, s.invuln); h = Mix(h, s.freeze); h = Mix(h, s.recoil);
+    h = Mix(h, s.windup); h = Mix(h, s.slash); h = Mix(h, s.recovery);
+    h = Mix(h, s.slashDir); h = Mix(h, s.slashFace);
+    h = Mix(h, s.dashTicks); h = Mix(h, s.dashCooldown);
+    h = Mix(h, s.queuedAttack); h = Mix(h, s.queuedAim);
+    h = Mix(h, s.queuedJump); h = Mix(h, s.queuedDash);
+    h = Mix(h, s.enemyX); h = Mix(h, s.enemyY); h = Mix(h, s.enemyZ);
+    h = Mix(h, s.enemyHp); h = Mix(h, s.enemyPhase);
+    h = Mix(h, s.enemyTimer); h = Mix(h, s.enemyFace);
+    h = Mix(h, s.hitFx); h = Mix(h, s.hurtFx);
+    h = Mix(h, s.hitX); h = Mix(h, s.hitY);
     return Mix(h, flags);
 }

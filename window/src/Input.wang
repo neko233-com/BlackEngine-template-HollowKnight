@@ -84,10 +84,28 @@ pub class Controls {
         return pressed;
     }
 
+    pub fn JumpHeld() -> bool { return self.keys.Get(4).held; }
     pub fn Jump() -> bool { return self.Edge(4); }
     pub fn Attack() -> bool { return self.Edge(5); }
     pub fn Restart() -> bool { return self.Edge(6); }
     pub fn Quit() -> bool { return self.Edge(7); }
+
+    // Vertical input changes the strike angle only. Opposing directions
+    // cancel, and keyboard aliases never double the magnitude of the aim.
+    pub fn Aim() -> int64 {
+        var aim: int64 = 0;
+        if (self.keys.Get(8).held || self.keys.Get(9).held) { aim += 1; }
+        if (self.keys.Get(10).held || self.keys.Get(11).held) { aim -= 1; }
+        return aim;
+    }
+
+    pub fn Dash() -> bool { return self.Edge(12); }
+    pub fn Focus() -> bool { return self.keys.Get(13).held; }
+    pub fn Pause() -> bool { return self.Edge(14); }
+    pub fn NextFrame() -> bool { return self.Edge(15); }
+    pub fn Arena() -> bool { return self.Edge(16); }
+    pub fn Boxes() -> bool { return self.Edge(17); }
+    pub fn Mute() -> bool { return self.Edge(18); }
 
     pub fn Close() {
         if (!Ptr.IsNull(self.scratch)) { Ptr.Free(self.scratch); }
@@ -114,6 +132,15 @@ pub fn New(v: gui.Ui) -> Controls {
     c.Bind(v, 49, 32, 32);  // Space
     c.Bind(v, 38, 74, 106); // J
     c.Bind(v, 15, 82, 114); // R
-    c.Bind(v, 53, 27, 0xff1b);
+    c.Bind(v, 53, 27, 0xff1b); // Esc
+    c.Bind(v, 13, 87, 119); c.Bind(v, 126, 38, 0xff52); // W / up
+    c.Bind(v, 1, 83, 115);  c.Bind(v, 125, 40, 0xff54); // S / down
+    c.Bind(v, 40, 75, 107); // K
+    c.Bind(v, 37, 76, 108); // L
+    c.Bind(v, 35, 80, 112); // P
+    c.Bind(v, 45, 78, 110); // N
+    c.Bind(v, 11, 66, 98);  // B
+    c.Bind(v, 17, 84, 116); // T
+    c.Bind(v, 46, 77, 109); // M
     return c;
 }

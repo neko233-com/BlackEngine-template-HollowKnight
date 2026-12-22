@@ -1,7 +1,7 @@
 #requires -Version 7.7
 [CmdletBinding()]
 param(
-    [ValidateSet('play','replay','smoke','verify','shots','draw-time','display')][string]$Mode = 'play',
+    [ValidateSet('play','replay','smoke','verify','shots','draw-time','display','editor','editor-check','sound-check')][string]$Mode = 'play',
     [switch]$Prepare,
     [ValidateRange(10,86400)][int]$Seconds = 600
 )
@@ -17,7 +17,7 @@ try {
     & (Join-Path $engine 'tools/read-scene.ps1') $plan.MainScene | Out-Null
     if ($Mode -eq 'verify') {
         Invoke-BeProcess $wang @('check','src/main.wang') 60
-        foreach ($test in 'tests/World.test.wang','tests/Composition.test.wang') {
+        foreach ($test in 'tests/World.test.wang','tests/Combat.test.wang','tests/Composition.test.wang','tests/Session.test.wang') {
             Invoke-BeProcess $wang @('test',$test) 90
             Invoke-BeProcess $wang @('test',$test,'--native') 120
         }
@@ -34,6 +34,11 @@ try {
         return
     }
 
+    if ($Mode -eq 'editor-check') {
+        [void][IO.Directory]::CreateDirectory((Join-Path $PSScriptRoot 'build/shots'))
+        Invoke-BeProcess $wang @('build-bin','Editor/SceneCheck.wang','--backend','native','--no-plugins','-o','build/scenecheck') 120
+        Invoke-BeProcess (Join-Path $PSScriptRoot "build/scenecheck/lantern-vault$extension") @() 30
+    }
     . (Join-Path $engine 'tools/resolve-gui.ps1')
     $window = Join-Path $PSScriptRoot 'window'
     Set-Location $window
@@ -58,15 +63,18 @@ try {
         Write-Verbose 'Using default Wang cache. Run with -Prepare if gui v0.4.0 is missing.'
     }
     [void](Get-BeGuiRoot -Editor $window)
-    if ($Mode -eq 'display') {
+    if ($Mode -in 'display','sound-check') {
         Invoke-BeProcess $wang @('build-bin','src/DisplayProof.wang','--backend','native','--no-plugins','-o','build/display') 180
-        Invoke-BeProcess (Join-Path $window "build/display/hollowknight-window$extension") @() 90
+        $options = @()
+        if ($Mode -eq 'sound-check') { $options = @('--sound') }
+        Invoke-BeProcess (Join-Path $window "build/display/hollowknight-window$extension") $options 90
         return
     }
     Invoke-BeProcess $wang @('build-bin','src/main.wang','--backend','native','--no-plugins','-o','build/bin') 180
     Set-Location $PSScriptRoot
     $argv = @()
-    if ($Mode -ne 'play') { $argv = @("--$Mode"); $Seconds = [Math]::Min($Seconds, 90) }
+    if ($Mode -ne 'play') { $argv = @("--$Mode") }
+    if ($Mode -notin 'play','editor') { $Seconds = [Math]::Min($Seconds, 90) }
     Invoke-BeProcess (Join-Path $window "build/bin/hollowknight-window$extension") $argv $Seconds
 } finally {
     $env:WANG_HOME = $oldHome
