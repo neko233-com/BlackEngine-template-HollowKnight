@@ -1,0 +1,55 @@
+import "Frame.wang" as frame;
+
+@Version("1")
+
+// Pixelspace by Kumar Anirudha. Copyright 2026 The Pixelspace Project Authors.
+// Font data under SIL OFL 1.1 (assets/type/OFL.txt). See docs/Type.md.
+// U+0020..U+007E in order, 16 glyphs per line. Each base-32 digit encodes
+// a row of five pixels, most significant bit on the left, top row first.
+let Rows: string =
+    "00000004444404AA00000AAVAVAA4FKE5U4PQ444BJCIICLID44000002488842842224804LEL40004E4000000048000E000000000401248G0" +
+    "EHJLPHE4C4444EEH1248VEH161HE26AIV22VGU11HE68GUHHEV124888EHHEHHEEHHF11E00400400040048024842000E0E000842480EH12404" +
+    "EHNLNGEEHHVHHHUHHUHHUFGGGGGFUHHHHHUVGGUGGVVGGUGGGFGGJHHEHHHVHHHV44444V72222ICHIKOKIHGGGGGGVHRLLHHHHHPLJHHEHHHHHE" +
+    "UHHUGGGEHHHLIDUHHUKIHFGGE11UV444444HHHHHHEHHHHHA4HHHLLLAHHE4EHHHHA4444V1248GVE88888E0G84210E22222E4AH0000000000V" +
+    "420000000E1FHFGGUHHHU00EGGGE11FHHHF00EHVGE688U88800FHF1EGGUHHHH40C444E206222CGGIKOKIC44444E00ALLLH00EHHHH00EHHHE" +
+    "00UHUGG00FHF1100NOGGG00FGE1U44E444300HHHHE00HHHA400HHLLA00HA4AH00HHF1E00V248V688G8864444444C22122C009M000";
+
+fn Glyph(img: frame.Image, x: int64, y: int64, rows: bytes, offset: int32, opacity: int64, shade: bool) {
+    var row: int32 = 0;
+    while (row < 7) {
+        let digit = rows[offset+row] as int32;
+        var bits = digit-48;
+        if (digit >= 65) { bits = digit-55; }
+        let py = y+(row as int64)*2;
+        var px = x+8;
+        while (bits > 0) {
+            if (bits%2 == 1) {
+                if (shade) { frame.FillRectAlpha(img,px-1,py-1,4,5,4,14,26,opacity/2); }
+                else { frame.FillRectAlpha(img,px,py,2,2,243,247,236,opacity); }
+            }
+            px -= 2;
+            bits /= 2;
+        }
+        row += 1;
+    }
+}
+
+pub fn Label(img: frame.Image, x: int64, y: int64, text: string, opacity: int64) {
+    if (opacity <= 0 || text.Len() == 0) { return; }
+    let rows = Rows.AsBytes();
+    let chars = text.AsBytes();
+    var i: int32 = 0;
+    var left = x;
+    while (i < chars.Len()) {
+        var code = chars[i] as int32;
+        i += 1;
+        if (code >= 128 && code < 192) { continue; }
+        if (code < 32 || code > 126) { code = 63; }
+        if (code != 32) {
+            let offset = (code-32)*7;
+            Glyph(img,left,y,rows,offset,opacity,true);
+            Glyph(img,left,y,rows,offset,opacity,false);
+        }
+        left += 14;
+    }
+}

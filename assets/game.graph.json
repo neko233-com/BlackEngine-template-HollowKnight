@@ -4,7 +4,7 @@
   "assets": {
     "vault": {"scene":"main.scene"},
     "mist": {"rgb":"89EADD"},
-    "stone": {"texture":"stone.texture.json"}
+    "stone": {"texture":"Church/tileset.png"}
   },
   "packages": {"main":["vault","mist","stone"]}
 }

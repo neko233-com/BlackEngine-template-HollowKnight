@@ -1,10 +1,9 @@
 import "Frame.wang" as frame;
-import "Stone.wang" as stone;
-import "Thicket.wang" as foliage;
 import "Map.wang" as level;
 import "World.wang" as game;
-import "Hollow.wang" as air;
-import "Sprites.wang" as art;
+import "Sanctuary.wang" as world;
+import "Camera.wang" as camera;
+import "Fighters.wang" as actors;
 import "Hud.wang" as hud;
 import "CombatFx.wang" as fx;
 
@@ -12,12 +11,13 @@ import "CombatFx.wang" as fx;
 
 pub class View {
     img: frame.Image;
-    sky: frame.Image;
-    walls: frame.Image;
-    spans: frame.Spans;
-    cast: art.Cast;
+    stage: world.Stage;
+    cast: actors.Cast;
+    skin: hud.Skin;
+    effects: fx.Kit;
     previous: game.State;
     px: int64; py: int64; ex: int64; ey: int64;
+    landing: int64;
 
     fn Anchor(px: int64, py: int64, ex: int64, ey: int64) {
         self.px = px;
@@ -27,6 +27,12 @@ pub class View {
     }
 
     pub fn Remember(s: game.State) {
+        let prev = self.previous;
+        if (s.tick != prev.tick+1 || s.deaths != prev.deaths) {
+            self.landing = -100;
+        } else if (prev.ground < 0 && s.ground >= 0 && prev.vy < -16) {
+            self.landing = s.tick;
+        }
         self.previous.x = s.x;
         self.previous.y = s.y;
         self.previous.z = s.z;
@@ -34,227 +40,172 @@ pub class View {
         self.previous.enemyY = s.enemyY;
         self.previous.enemyZ = s.enemyZ;
         self.previous.deaths = s.deaths;
+        self.previous.ground = s.ground;
+        self.previous.vy = s.vy;
+        self.previous.tick = s.tick;
     }
 }
 
 pub fn New() -> View {
-    let walls = frame.ImageNew(2504,835);
-    var i: int64 = 0;
-    while (i < level.Count()) {
-        let p = level.At(i);
-        stone.Island(walls,i,1208+Pixels(p.x-p.hx),1208+Pixels(p.x+p.hx),628-Pixels(p.y));
-        i += 1;
-    }
-    let spans = frame.Index(walls);
     return new View {
-        img:frame.ImageNew(1280,720), sky:air.Distant(), walls:walls, spans:spans, cast:art.Load(), previous:game.New(), px:0, py:0, ex:0, ey:0
+        img:frame.ImageNew(1280,720), stage:world.Load(), cast:actors.Load(),
+        skin:hud.Load(), effects:fx.Load(), previous:game.New(),
+        px:0, py:0, ex:0, ey:0, landing:-100
     };
 }
 
-// Parallel optical rays along Z. World X cannot tilt an edge and a change
-// of depth alone cannot lift a character off the top of its platform.
 pub fn Pixels(q: int64) -> int64 { return q*86/256; }
 
-pub fn Track(x: int64) -> int64 { return air.Limit(Pixels(x),-568,656); }
-
-// Follow the rise of the route, not each individual jump.
-pub fn Lift(x: int64) -> int64 {
-    let t = air.Limit(Pixels(x)-85,0,470);
-    return t*t*(1410-2*t)*115/(470*470*470);
-}
-
-fn Lerp(a: int64, b: int64, alpha: float64) -> int64 {
+fn Lerp(a: int64,b: int64,t: float64) -> int64 {
     let d = b-a;
-    let delta = (d as float64)*alpha;
-    return a + (delta as int64);
+    let step = (d as float64)*t;
+    return a+(step as int64);
 }
 
-fn Shade(img: frame.Image, x: int64, y: int64, radius: int64) {
-    var i = -radius;
-    while (i <= radius) {
-        var j: int64 = -6;
-        while (j <= 6) {
-            let a = 1 + i*i*4/(radius*radius);
-            let shadow = 157 - i*i*157/(radius*radius) - j*j*4;
-            if (shadow > 0) { frame.Blend(img,x+i,y+j,2,9,21,shadow/a); }
-            j += 1;
+// Clamp a projected actor shadow to the support beneath its XZ position.
+// The last bit of penumbra recedes as the feet leave the surface.
+fn Shadow(img: frame.Image,x: int64,y: int64,z: int64,cx: int64,base: int64,strength: int64) {
+    var i: int64 = 0;
+    while (i < level.Count()) {
+        let p = level.At(i);
+        let above = Pixels(y-p.y);
+        if (above >= 0 && above < 242 && Math.Iabs(p.z-z) <= p.hz && Math.Iabs(p.x-x) <= p.hx) {
+            let radius = 41-above/12;
+            let a = Math.Imax(-radius,Pixels(p.x-p.hx-x));
+            let b = Math.Imin(radius,Pixels(p.x+p.hx-x));
+            let max = strength*(242-above)/242;
+            var u = a;
+            while (u <= b) {
+                let light = max*(radius*radius-u*u)/(radius*radius);
+                frame.FillRectAlpha(img,cx+Pixels(x)+u,base-Pixels(p.y),1,5,2,5,18,light);
+                u += 1;
+            }
+            return;
         }
         i += 1;
     }
 }
 
-// A warm point light strikes only solid ledges. Evaluate distance to the
-// front face in XYZ so a source on another depth plane lights it less.
-fn Bounce(img: frame.Image, p: level.Platform, left: int64, right: int64,
-          top: int64, lx: int64, ly: int64, lz: int64) {
-    let depth = Pixels(p.z+p.hz-lz);
-    var x = air.Limit(lx-135,left,right);
-    while (x < right && x <= lx+135) {
-        let dx = x-lx;
-        let d = dx*dx+depth*depth;
-        var j: int64 = -10;
-        while (j < 76) {
-            let dy = top+j-ly;
-            let energy = 295000/(1800+d+dy*dy);
-            let weight = (76-j)*(76-j);
-            frame.Blend(img,x,top+j,255,159,57,energy*weight/6600);
-            j += 1;
+// Emissive falloff over the supplied artwork. Shape and animation of
+// the items and the actors always come from their original PNG strips.
+fn Light(img: frame.Image,x: int64,y: int64,radius: int64,c: int64,energy: int64) {
+    if (x < -radius || x >= img.w+radius) { return; }
+    let rr = radius*radius;
+    var j = -radius;
+    while (j <= radius) {
+        var i = -radius;
+        while (i <= radius) {
+            let d = rr-i*i-j*j;
+            if (d > 0) {
+                frame.Blend(img,x+i,y+j,c/65536,c/256%256,c%256,energy*d*d/(rr*rr));
+            }
+            i += 1;
         }
-        x += 1;
+        j += 1;
     }
 }
 
-fn Shrine(v: View, cx: int64, base: int64, s: game.State, wave: int64) {
-    let p = level.At(4);
-    let x = cx+Pixels(p.x);
-    let y = base-Pixels(p.y);
-    if (x > v.img.w+230) { return; }
-    let img = v.img;
-    var locked: int64 = 1;
-    if (s.defeated) {
-        locked = 0;
-        air.Light(img,x,y-95,179,0xffcb64,83+wave/2);
+// Small pools of light are anchored to the candles in the source tile.
+fn Candles(v: View,s: game.State,cx: int64,base: int64) {
+    var id: int64 = 0;
+    while (id < level.Count()) {
+        if (id == 0 || id >= 3) {
+            let p = level.At(id);
+            let left = cx+Pixels(p.x-p.hx);
+            let width = Pixels(p.x+p.hx)-Pixels(p.x-p.hx);
+            let bays = (width+53)/92;
+            let y = base-Pixels(p.y)+94;
+            var i: int64 = 0;
+            while (i < bays) {
+                if ((i+id)%4 == 1) {
+                    let x = left+width*(2*i+1)/(2*bays);
+                    let pulse = Math.Iabs((s.tick+id*11+i*7)%34-17);
+                    Light(v.img,x,y,60,0xff7023,30+pulse);
+                    Light(v.img,x,y,14,0xffb243,53+pulse*2);
+                }
+                i += 1;
+            }
+        }
+        id += 1;
     }
+}
+
+fn Markers(v: View,s: game.State,cx: int64,base: int64) {
+    Candles(v,s,cx,base);
+    let crest = level.At(2);
+    let west = cx+Pixels(crest.x);
+    let rest = base-Pixels(crest.y)-107;
+    let wave = Math.Iabs(s.tick%100-50)-25;
+    if (west >= -128 && !s.wing) {
+        let py = rest-57+wave/4;
+        Light(v.img,west,py,115,0x7affed,94+wave);
+        hud.Wing(v.img,v.skin,west,py);
+    }
+    if (s.wing) { Light(v.img,west,rest,39,0x67e6f1,52); }
+    let shrine = level.At(4);
+    let east = cx+Pixels(shrine.x)+45;
+    let fire = base-Pixels(shrine.y)-188;
     if (s.won) {
-        var i: int64 = -73;
-        while (i <= 73) {
-            let strength = (5329-i*i)/49;
-            frame.FillRectAlpha(img,x+i,0,1,y-93,255,220,131,strength);
-            i += 1;
-        }
-        air.Light(img,x,y-98,225,0xffdfa0,108);
-    }
-    art.Paint(img,v.cast.shrine,x,y+2,1,locked);
-    if (s.defeated) {
-        air.Light(img,x,y-95,95,0xffb73b,119);
-        air.Light(img,x,y-95,35,0xfffaaf,211);
+        Light(v.img,east,fire,184,0xff8d25,107+wave);
+        world.Flame(v.img,v.stage,east,fire,s.tick);
+        Light(v.img,east,fire,38,0xffec97,182);
+    } else if (s.defeated) {
+        Light(v.img,east,fire,90,0xffae52,94+wave);
+    } else {
+        Light(v.img,east,fire,45,0x8ef0ff,61+wave);
     }
 }
 
-fn Relic(v: View, cx: int64, base: int64, wave: int64) {
-    let p = level.At(2);
-    let x = cx+Pixels(p.x);
-    if (x < -150) { return; }
-    let y = base-Pixels(p.y)-46+wave/3;
-    air.Light(v.img,x,y-37,142,0x4dffcc,102);
-    air.Light(v.img,x,y-37,70,0xb1ffe2,157);
-    art.Paint(v.img,v.cast.wing,x,y,1,0);
-    air.Light(v.img,x,y-37,20,0xc0ffee,145);
-}
-
-fn Courier(v: View, x: int64, y: int64, s: game.State, moving: bool, wave: int64) {
-    let img = v.img;
-    var f = s.face;
-    if (s.slash > 0 || s.windup > 0) { f = s.slashFace; }
-    let lamp = x+f*32;
-    var bob = wave/12;
-    if (s.ground >= 0) { Shade(img,x,y,29); }
-    if (s.ground < 0 && s.spent) {
-        air.Light(img,x,y-45,106,0x78fce2,83);
-        art.Paint(img,v.cast.wing,x-f*45,y-19,f,156);
-        var i: int64 = 0;
-        while (i < 16) {
-            let k = (s.tick*3+i*17)%71;
-            let px = x-f*(k+i*7%34);
-            let py = y-23+k+i*i%37;
-            air.Light(img,px,py,7,0x7df9ff,80);
-            frame.FillRect(img,px,py,2,2,198,255,241);
-            i += 1;
-        }
-    }
-    var cel = v.cast.idle;
-    var lean: int64 = 0;
-    var crouch: int64 = 0;
-    var tint: int64 = 0xa1edff;
-    var flash: int64 = 0;
-    if (s.ground < 0) { cel = v.cast.rise; bob = 0; }
-    else if (moving && s.tick%16 < 10) { cel = v.cast.stride; bob = 0; }
-    if (s.invuln > 0 && s.invuln%9 < 4) { flash = 65; }
-    if (s.hurtFx > 8) {
-        tint = 0xff7358;
-        flash = (s.hurtFx-8)*27;
-        lean = -f*(s.hurtFx-8)*3;
-    } else if (s.dashTicks > 0) {
-        fx.Dash(img,v.cast.stride,x,y,s);
-        cel = v.cast.stride;
-        lean = 19*f;
-        crouch = 19;
-        flash = 62;
-    } else if (s.focusTicks > 0) {
-        crouch = 15;
-        lean = 9*f;
-        fx.Focus(img,x,y,s.focusTicks);
-    } else if (s.windup > 0) {
-        lean = -f*14;
-        crouch = 11;
-        air.Light(img,lamp,y-31,41,0x84fff4,142);
-    } else if (s.slash > 0) {
-        lean = 17*f;
-        if (s.slashDir > 0) { lean = -12*f; }
-        if (s.slashDir < 0) { crouch = 18; }
-    } else if (s.recovery > 0) {
-        lean = s.recovery*f;
-        crouch = s.recovery;
-    }
-    fx.Pose(img,cel,x,y+1+bob,f,lean,cel.h-crouch,tint,flash);
-    air.Light(img,lamp+lean/4,y-28,68,0xffa825,59+wave/3);
-    air.Light(img,lamp+lean/4,y-28,19,0xffd054,77);
-}
-
-fn Guard(v: View, s: game.State, base: int64, wave: int64) {
-    if (v.ex > v.img.w+200 || v.ex < -200) { return; }
-    Shade(v.img,v.ex,base-Pixels(level.At(3).y),44);
-    fx.Warden(v.img,v.cast.guard,v.ex,v.ey,wave,s);
+fn Watch(v: View,s: game.State) {
+    actors.Warden(v.img,v.cast,s,v.ex,v.ey);
+    if (s.defeated || s.enemyPhase == 4) { return; }
+    let x = v.ex+24*s.enemyFace;
+    let y = v.ey-64;
+    var light: int64 = 46;
+    if (s.enemyPhase == 1) { light = 71+6*(game.TellTime-s.enemyTimer); }
+    if (s.enemyPhase == 2) { light = 150; }
+    Light(v.img,x,y,24+light/6,0xff2440,light/2);
+    Light(v.img,x,y,10,0xff2734,light);
 }
 
 pub fn Draw(v: View, s: game.State, alpha: float64) {
     let img = v.img;
+    let p = v.previous;
     var t = alpha;
-    if (s.deaths != v.previous.deaths || s.won) { t = 1.0; }
-    let x = Lerp(v.previous.x,s.x,t);
-    let y = Lerp(v.previous.y,s.y,t);
-    let z = Lerp(v.previous.z,s.z,t);
-    let ez = Lerp(v.previous.enemyZ,s.enemyZ,t);
-    // Shake the tracked camera only. The HUD stays still and negative
-    // offsets are clamped to the overscan used by both layer blitters.
+    if (s.deaths != p.deaths || s.won || s.freeze > 0) { t = 1.0; }
+    let x = Lerp(p.x,s.x,t);
+    let y = Lerp(p.y,s.y,t);
+    let z = Lerp(p.z,s.z,t);
+    let ez = Lerp(p.enemyZ,s.enemyZ,t);
+    let ex = Lerp(p.enemyX,s.enemyX,t);
+    let ey = Lerp(p.enemyY,s.enemyY,t);
+    let cam = camera.Track(x);
+    let lift = camera.LiftAt(x,y);
+    // Limit recoil to the action plane. Background and HUD remain stable.
     var shock = s.freeze;
     if (shock > 0 && s.tick%2 == 1) { shock = -shock; }
-    let cam = air.Limit(Track(x)+shock,-568,656);
-    let lift = air.Limit(Lift(x)-shock/2,0,115);
-    let cx = 640-cam;
+    shock = Math.Imin(656-cam,Math.Imax(-568-cam,shock));
+    let cx = 640-cam-shock;
     let base = 513+lift;
     let px = cx+Pixels(x);
     let py = base-Pixels(y);
-    v.Anchor(px,py,cx+Pixels(Lerp(v.previous.enemyX,s.enemyX,t)),base-Pixels(Lerp(v.previous.enemyY,s.enemyY,t)));
-    var wave = s.tick%80;
-    if (wave > 40) { wave = 80-wave; }
-    wave -= 20;
-    air.Pan(img,v.sky,cam,lift);
-    air.Motes(img,s.tick,cam,lift);
-    img.Overlay(v.walls,v.spans,568+cam,115-lift);
-    var id: int64 = 0;
-    while (id < level.Count()) {
-        let p = level.At(id);
-        let left = cx+Pixels(p.x-p.hx);
-        let right = cx+Pixels(p.x+p.hx);
-        let top = base-Pixels(p.y);
-        if (px+170 >= left && px-170 <= right && py < top+40) {
-            Bounce(img,p,left,right,top,px+s.face*32,py-28,z);
-        }
-        id += 1;
-    }
-    if (!s.wing) { Relic(v,cx,base,wave); }
-    Shrine(v,cx,base,s,wave);
-    if (!s.defeated && ez <= z) { Guard(v,s,base,wave); }
-    Courier(v,px,py,s,v.previous.x != s.x,wave);
-    if (!s.defeated && ez > z) { Guard(v,s,base,wave); }
-    fx.Slash(img,px,py-54,s);
+    v.Anchor(px,py,cx+Pixels(ex),base-Pixels(ey));
+    world.Draw(img,v.stage,cam,lift,shock);
+    Markers(v,s,cx,base);
+    Shadow(img,x,y,z,cx,base,194);
+    if (!s.defeated) { Shadow(img,ex,ey+114,ez,cx,base,123); }
+    if (ez <= z) { Watch(v,s); }
+    if (s.focusTicks > 0) { Light(img,px,py-50,98,0x5efdd3,s.focusTicks*2); }
+    actors.Player(img,v.cast,s,px,py,p.x != s.x && !s.won);
+    if (ez > z) { Watch(v,s); }
     if (s.hitFx > 0) {
-        fx.Burst(img,cx+Pixels(s.hitX),base-Pixels(s.hitY),12-s.hitFx,false);
+        Light(img,cx+Pixels(s.hitX),base-Pixels(s.hitY),38,0xffb059,4*s.hitFx);
     }
-    if (s.hurtFx > 0) { fx.Burst(img,px,py-51,16-s.hurtFx,true); }
-    foliage.Foreground(img,cam*8/5);
-    hud.Draw(img,s);
+    var age = s.tick-v.landing;
+    if (p.ground < 0 && s.ground >= 0 && p.vy < -16 && s.deaths == p.deaths) { age = 0; }
+    fx.Draw(img,v.effects,s,px,py,cx+Pixels(s.hitX),base-Pixels(s.hitY),age);
+    world.Foreground(img,v.stage,cam,lift);
+    hud.Draw(img,s,v.skin);
 }
 
 // Feet are the interaction anchors. Swings query enemy positions relative

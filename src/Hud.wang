@@ -1,179 +1,157 @@
 import "Frame.wang" as frame;
+import "CanvasAsset.wang" as art;
 import "World.wang" as game;
+import "Lettering.wang" as typeface;
 
 @Version("1")
 
-// Each byte is a row of five pixels. Read from bottom right to top left.
-fn Glyph(c: string) -> int64 {
-    if (c == "A") { return 0x0e11111f111111; }
-    if (c == "B") { return 0x1e11111e11111e; }
-    if (c == "C") { return 0x0f10101010100f; }
-    if (c == "D") { return 0x1e11111111111e; }
-    if (c == "E") { return 0x1f10101e10101f; }
-    if (c == "F") { return 0x1f10101e101010; }
-    if (c == "G") { return 0x0f10101711110e; }
-    if (c == "H") { return 0x1111111f111111; }
-    if (c == "I") { return 0x0e04040404040e; }
-    if (c == "J") { return 0x0702020202120c; }
-    if (c == "K") { return 0x11121418141211; }
-    if (c == "L") { return 0x1010101010101f; }
-    if (c == "M") { return 0x111b1515111111; }
-    if (c == "N") { return 0x11191515131111; }
-    if (c == "O") { return 0x0e11111111110e; }
-    if (c == "P") { return 0x1e11111e101010; }
-    if (c == "R") { return 0x1e11111e141211; }
-    if (c == "S") { return 0x0f10100e01011e; }
-    if (c == "T") { return 0x1f040404040404; }
-    if (c == "U") { return 0x1111111111110e; }
-    if (c == "V") { return 0x111111110a0a04; }
-    if (c == "W") { return 0x1111111515150a; }
-    return 0;
+// Original sprites and licences are listed in docs/InterfaceArt.md.
+pub class Skin {
+    full: art.Bitmap;
+    empty: art.Bitmap;
+    flask: art.Bitmap;
+    skull: art.Bitmap;
+    health: art.Bitmap;
+    energy: art.Bitmap;
+    wing: art.Bitmap;
 }
 
-fn Letters(img: frame.Image, x: int64, y: int64, label: string, opacity: int64, shadow: bool) {
-    var i: int32 = 0;
-    var left = x;
-    while (i < label.Len()) {
-        var glyph = Glyph(label.Substr(i,1));
-        var row = y + 12;
-        while (glyph > 0) {
-            var bits = glyph % 256;
-            var px = left + 8;
-            while (bits > 0) {
-                if (bits % 2 == 1) {
-                    if (shadow) { frame.FillRectAlpha(img,px-1,row-1,4,5,4,14,26,opacity/2); }
-                    else { frame.FillRectAlpha(img,px,row,2,2,243,247,236,opacity); }
-                }
-                bits /= 2;
-                px -= 2;
+fn Tile(name: string) -> art.Bitmap {
+    let tile = art.Load("assets/ui/{name}.png");
+    Assert(tile.w == 16 && tile.h == 16);
+    return tile;
+}
+
+pub fn Load() -> Skin {
+    let wing = art.Load("assets/ui/wing.png");
+    Assert(wing.w == 64 && wing.h == 64);
+    return new Skin {
+        full: Tile("ui_heart_full"), empty: Tile("ui_heart_empty"),
+        flask: Tile("flask_blue"), skull: Tile("skull"),
+        health: Tile("tile_0071"), energy: Tile("tile_0073"), wing: wing
+    };
+}
+
+// The source uses straight alpha. Frame handles clipping and compositing.
+fn Stamp(img: frame.Image, tile: art.Bitmap, x: int64, y: int64,
+         left: int64, top: int64, width: int64, height: int64, scale: int64, opacity: int64) {
+    var row: int64 = 0;
+    while (row < height) {
+        var src = (((top+row)*tile.w+left)*4) as int32;
+        var col: int64 = 0;
+        while (col < width) {
+            let alpha = tile.rgba[src+3] as int64;
+            if (alpha > 0) {
+                frame.FillRectAlpha(img,x+col*scale,y+row*scale,scale,scale,
+                    tile.rgba[src] as int64,tile.rgba[src+1] as int64,tile.rgba[src+2] as int64,
+                    alpha*opacity/255);
             }
-            glyph /= 256;
-            row -= 2;
+            src += 4;
+            col += 1;
         }
-        left += 14;
+        row += 1;
+    }
+}
+
+pub fn Wing(img: frame.Image, skin: Skin, x: int64, y: int64) {
+    // Upper-right variant, cropped to its alpha bounds and enlarged 3x.
+    Stamp(img,skin.wing,x-33,y-31,37,6,22,21,3,255);
+}
+
+// Clip the source instead of interpolating the outline as a timer advances.
+fn Timer(img: frame.Image, skin: Skin, x: int64, y: int64, elapsed: int64, total: int64) {
+    var i: int64 = 0;
+    while (i < 8) {
+        let at = x+i*10;
+        Stamp(img,skin.energy,at,y,4,4,8,8,1,74);
+        let shown = elapsed*64/total-i*8;
+        if (shown > 0) { Stamp(img,skin.energy,at,y,4,4,Math.Imin(8,shown),8,1,255); }
         i += 1;
     }
 }
 
-fn Label(img: frame.Image, x: int64, y: int64, label: string, opacity: int64) {
-    Letters(img,x,y,label,opacity,true);
-    Letters(img,x,y,label,opacity,false);
-}
-
-fn Emblem(img: frame.Image, x: int64, y: int64, done: bool) {
-    var i: int64 = -12;
-    while (i <= 12) {
-        var d = i;
-        if (d < 0) { d = -d; }
-        let w = (12-d)*2/3;
-        frame.FillRectAlpha(img,x-w-2,y+i,5+2*w,1,5,17,32,198);
-        frame.Plot(img,x+w,y+i,214,220,207);
-        frame.Plot(img,x-w,y+i,237,236,201);
-        if (done && w > 2) {
-            frame.FillRect(img,x-w+2,y+i,2*w-3,1,255,213,129);
-        }
-        i += 1;
-    }
-}
-
-// Faceted red lanterns for life, paired blue cells for focus.
-fn Heart(img: frame.Image, x: int64, y: int64, filled: bool) {
-    var dy: int64 = -10;
-    while (dy <= 11) {
-        var w: int64 = 9;
-        if (dy < -5) { w = 9+(dy+5)*(dy+5)/-4; }
-        if (dy > 0) { w = 9-dy*8/10; }
-        frame.FillRectAlpha(img,x-w-2,y+dy,2*w+5,2,4,14,25,224);
-        frame.FillRect(img,x-w,y+dy,2*w+1,1,123,110,102);
-        if (filled && w > 1) {
-            frame.FillRect(img,x-w,y+dy,2*w+1,1,255,219,154);
-            frame.FillRect(img,x-w+1,y+dy,2*w-1,1,193-dy*5,37,64);
-            frame.FillRect(img,x-w+1,y+dy,w,1,236-dy*3,78-dy*3,76);
-        } else {
-            frame.FillRect(img,x-w+1,y+dy,2*w-1,1,24,32,47);
-        }
-        dy += 1;
-    }
-    if (filled) {
-        frame.FillRect(img,x-4,y-6,3,4,255,218,156);
-        frame.FillRect(img,x-3,y-7,1,7,255,238,202);
-    }
-    frame.FillRect(img,x-4,y-12,9,2,232,192,117);
-}
-
-fn Vitals(img: frame.Image, s: game.State) {
+fn Vitals(img: frame.Image, s: game.State, skin: Skin) {
     var i: int64 = 0;
     while (i < game.MaxHp) {
-        Heart(img,48+i*31,46,i < s.hp);
+        var heart = skin.empty;
+        if (i < s.hp) { heart = skin.full; }
+        Stamp(img,heart,32+i*32,28,1,2,13,12,2,255);
         i += 1;
     }
+
+    // Each gap marks one heal. Partially charged pairs remain countable.
     i = 0;
     while (i < game.MaxEnergy) {
-        let x = 36 + i*23 + i/game.FocusCost*5;
-        frame.FillRectAlpha(img,x-1,67,24,10,6,15,35,231);
-        frame.FillRectAlpha(img,x,68,22,8,155,207,218,134);
-        frame.FillRect(img,x+1,69,20,6,20,39,57);
-        if (i < s.energy) {
-            frame.FillRect(img,x+1,69,20,6,49,191,204);
-            frame.FillRect(img,x+1,69,20,2,193,255,245);
-        }
+        let x = 34+i*22+(i/game.FocusCost)*12;
+        var alpha: int64 = 105;
+        if (i < s.energy) { alpha = 255; }
+        Stamp(img,skin.energy,x,60,4,4,8,8,2,alpha);
         i += 1;
     }
-    if (s.focusTicks > 0) {
-        frame.FillRect(img,36,81,147*s.focusTicks/game.FocusTime,3,118,255,193);
+    if (s.focusTicks > 0 || (s.hp < game.MaxHp && s.energy >= game.FocusCost)) {
+        Stamp(img,skin.flask,34,86,4,4,8,11,2,255);
+        if (s.focusTicks > 0) {
+            Timer(img,skin,60,94,s.focusTicks,game.FocusTime);
+        } else { typeface.Label(img,60,90,"Hold L to heal",245); }
     }
-    if (s.dashCooldown > 0) {
-        Label(img,203,40,"K",158);
-        frame.FillRectAlpha(img,201,60,34,4,3,9,24,193);
-        frame.FillRect(img,201,60,34*(game.DashDelay-s.dashCooldown)/game.DashDelay,4,137,214,239);
+    if (s.dashCooldown > 0 || s.airDash) {
+        typeface.Label(img,208,34,"K  Dash",160);
+        if (s.dashCooldown > 0) {
+            Timer(img,skin,208,63,game.DashDelay-s.dashCooldown,game.DashDelay);
+        }
+    } else if (s.wing && s.x >= 860 && !s.defeated) {
+        typeface.Label(img,208,34,"K  Dash",240);
     }
 }
 
-fn Boss(img: frame.Image, s: game.State) {
-    let width = game.EnemyMaxHp*63;
-    let left = (img.w-width)/2;
-    Label(img,600,623,"WARDEN",242);
-    frame.FillRectAlpha(img,left-9,647,width+18,16,7,14,27,216);
-    frame.FillRect(img,left-10,647,width+20,1,242,204,157);
-    frame.FillRect(img,left-10,662,width+20,1,187,159,124);
+fn Boss(img: frame.Image, s: game.State, skin: Skin) {
+    let center = img.w/2;
+    let top = img.h-98;
+    Stamp(img,skin.skull,center-94,top,5,7,6,6,3,255);
+    typeface.Label(img,center-64,top+2,"The Watcher",252);
+    let left = center-(game.EnemyMaxHp*56-4)/2;
     var i: int64 = 0;
     while (i < game.EnemyMaxHp) {
-        let px = left+i*63;
-        frame.FillRect(img,px,650,61,10,54,41,57);
-        if (i < s.enemyHp) {
-            frame.FillRect(img,px,650,61,10,182,43,62);
-            frame.FillRect(img,px,650,61,4,252,93,77);
+        var alpha: int64 = 60;
+        if (i < s.enemyHp) { alpha = 255; }
+        else if (i == s.enemyHp && s.hitFx > 0) { alpha += 12*s.hitFx; }
+
+        // Keep both bevels intact and repeat just the six centre columns.
+        let x = left+i*56;
+        Stamp(img,skin.health,x,top+28,4,4,4,8,2,alpha);
+        var part: int64 = 0;
+        while (part < 3) {
+            Stamp(img,skin.health,x+8+part*12,top+28,5,4,6,8,2,alpha);
+            part += 1;
         }
+        Stamp(img,skin.health,x+44,top+28,8,4,4,8,2,alpha);
         i += 1;
     }
-    Emblem(img,left-13,654,true);
-    Emblem(img,left+width+11,654,true);
 }
 
-pub fn Draw(img: frame.Image, s: game.State) {
-    Vitals(img,s);
-    var goal = "FIND THE WING";
-    if (s.wing) { goal = "DOUBLE JUMP EAST"; }
-    if (s.wing && s.x < -720) { goal = "RETURN TO CENTER"; }
-    if (s.wing && s.x >= 860) { goal = "SLASH THE GUARD"; }
-    if (s.defeated) { goal = "LIGHT THE BEACON"; }
-    if (s.won) { goal = "VAULT LIT"; }
-    let count = goal.Len();
-    let start = img.w-31-count*14;
-    frame.FillRectAlpha(img,start-109,46,92,1,249,232,191,177);
-    Emblem(img,start-92,46,s.wing);
-    Emblem(img,start-63,46,s.defeated);
-    Emblem(img,start-34,46,s.won);
-    Label(img,start,39,goal,250);
-    if (s.wing && !s.defeated && s.x >= 860) {
-        Boss(img,s);
-        if (s.hp < game.MaxHp && s.energy >= game.FocusCost) {
-            Label(img,36,93,"HOLD L TO HEAL",228);
-        }
-    } else if (s.tick < 200 && !s.wing) {
-        var opacity: int64 = 230;
-        if (s.tick > 155) { opacity = (200-s.tick)*5; }
-        Label(img,150,657,"A D  MOVE    SPACE  JUMP    J  SLASH    W S  AIM    K  DASH    L  HEAL",opacity);
+fn Goal(img: frame.Image, text: string) {
+    typeface.Label(img,img.w-32-text.Len()*14,34,text,245);
+}
+
+fn Hint(img: frame.Image, text: string) {
+    typeface.Label(img,(img.w-text.Len()*14)/2,img.h-62,text,245);
+}
+
+pub fn Draw(img: frame.Image, s: game.State, skin: Skin) {
+    Vitals(img,s,skin);
+    if (s.won) {
+        Goal(img,"Beacon lit");
+        Hint(img,"R   Start over");
+    } else if (s.defeated) {
+        Goal(img,"Light the beacon");
+    } else if (s.wing && s.x >= 860) {
+        Boss(img,s,skin);
+    } else if (s.wing) {
+        if (s.ground == 2) { Hint(img,"Press Space again in midair"); }
+        else if (s.x < -720) { Goal(img,"Back to the crossing"); }
+        else { Goal(img,"Double-jump to the ridge"); }
+    } else {
+        Goal(img,"Head left for the wing");
+        if (s.tick < 200 && s.ground == 0) { Hint(img,"A / D   Move      Space   Jump"); }
     }
-    if (s.won) { Label(img,565,657,"R   RESTART",240); }
 }

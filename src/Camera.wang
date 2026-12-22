@@ -1,0 +1,59 @@
+@Version("1")
+
+// Camera keys use world X in Q8 and return pixel offsets for the 1280 x 720
+// view. Integrate a trapezoidal velocity profile: accelerate, cruise, brake.
+// Both ends join a stationary shot with zero slope. Round only at the end
+// so subpixel world motion is not quantized twice.
+fn Travel(x: int64, span: int64, start: int64, stop: int64, distance: int64) -> int64 {
+    let area = 2*span-start-stop;
+    if (x < start) {
+        let scale = area*start;
+        return (distance*x*x + scale/2)/scale;
+    }
+    let left = span-x;
+    if (left < stop) {
+        let scale = area*stop;
+        return distance-(distance*left*left + scale/2)/scale;
+    }
+    return (distance*(2*x-start)+area/2)/area;
+}
+
+// The patrol wakes within 64 Q8 of either lip of the fourth ledge.
+// Hold both fighters in frame throughout that interval, even on a dash.
+// Neither approach pans faster than world travel (86 pixels per 256 Q8).
+pub fn Track(x: int64) -> int64 {
+    if (x <= -2624) { return -568; }
+    if (x < 960) { return -568+Travel(x+2624,3584,960,256,968); }
+    if (x <= 2112) { return 400; }
+    if (x < 3200) { return 400+Travel(x-2112,1088,256,320,256); }
+    return 656;
+}
+
+fn Ease(x: int64, span: int64, height: int64) -> int64 {
+    let scale = span*span*span;
+    return (height*x*x*(3*span-2*x)+scale/2)/scale;
+}
+
+// Climb with the approach, not each footfall or jump. The entire combat
+// interval uses the same elevation, including its two takeoff edges.
+pub fn Lift(x: int64) -> int64 {
+    if (x <= -192) { return 0; }
+    if (x < 960) { return Ease(x+192,1152,115); }
+    return 115;
+}
+
+// A high double jump back toward the courtyard can cross the ramp
+// before descending. Ease into vertical tracking only when the feet
+// approach the top 179 px. Aim for 154 px until the art runs out at
+// 115 px of lift (145 px of clearance at the theoretical 1440 Q8 apex).
+pub fn LiftAt(x: int64, y: int64) -> int64 {
+    let base = Lift(x);
+    if (base == 115 || y < 990) { return base; }
+    if (y >= 1440) { return 115; }
+    let gap = y*86/256 - base - 334;
+    if (gap <= 0) { return base; }
+    var target = base+gap-25;
+    if (gap < 50) { target = base+(gap*gap+50)/100; }
+    if (target > 115) { return 115; }
+    return target;
+}

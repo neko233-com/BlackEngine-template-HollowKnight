@@ -112,10 +112,23 @@ pub fn AfterDraw(v: gui.Ui,b: lab.Session,view: art.View,frame: int64) {
         Click(v,b,"seek");
         Assert(b.paused && b.state.tick < b.last);
         Assert(game.Hash(b.state) == game.Hash(route.Until(b.state.tick)));
-        b.Seek(route.StrikeTick-1);
+        // Use the registered timeline and its pixel mapping, including a wrapped history.
+        var seeked = false;
+        var i: int32 = 0;
+        while (i < v.hits.Len()) {
+            let hit = v.hits.Get(i);
+            if (hit.id == "seek") {
+                let offset = route.StrikeTick-1-b.first;
+                let px = hit.x+(offset*(hit.w-1)+(lab.Capacity-1)/2)/(lab.Capacity-1);
+                panel.Click(v,b,"seek",px);
+                seeked = true;
+            }
+            i += 1;
+        }
+        Assert(seeked && b.state.tick == route.StrikeTick-1);
         Click(v,b,"give+");
         Click(v,b,"step");
-        b.Advance(1,false,false,0,false,false);
+        b.Advance(0,false,false,0,false,false);
         Assert(b.state.enemyHp == 3 && b.last == route.StrikeTick);
         Io.Println("inspector, hit stop, seek, branch and rebound passed");
     }

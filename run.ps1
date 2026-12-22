@@ -17,7 +17,7 @@ try {
     & (Join-Path $engine 'tools/read-scene.ps1') $plan.MainScene | Out-Null
     if ($Mode -eq 'verify') {
         Invoke-BeProcess $wang @('check','src/main.wang') 60
-        foreach ($test in 'tests/World.test.wang','tests/Combat.test.wang','tests/Composition.test.wang','tests/Session.test.wang') {
+        foreach ($test in 'tests/World.test.wang','tests/Combat.test.wang','tests/Composition.test.wang','tests/Session.test.wang','tests/Camera.test.wang') {
             Invoke-BeProcess $wang @('test',$test) 90
             Invoke-BeProcess $wang @('test',$test,'--native') 120
         }

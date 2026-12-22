@@ -1,0 +1,243 @@
+import "Frame.wang" as frame;
+import "CanvasAsset.wang" as art;
+import "World.wang" as game;
+
+@Version("1")
+
+pub class Cast {
+    idle: art.Bitmap;
+    run: art.Bitmap;
+    jump: art.Bitmap;
+    fall: art.Bitmap;
+    cut: art.Bitmap;
+    down: art.Bitmap;
+    up: art.Bitmap;
+    lift: art.Bitmap;
+    cleave: art.Bitmap;
+    hurt: art.Bitmap;
+    flight: art.Bitmap;
+    dive: art.Bitmap;
+    stagger: art.Bitmap;
+    death: art.Bitmap;
+}
+
+fn Strip(path: string, size: int64, count: int64) -> art.Bitmap {
+    let bitmap = art.Load("assets/actors/"+path+".png");
+    if (bitmap.w != size*count || bitmap.h != size) { Panic("Unexpected animation strip: {path}"); }
+    return bitmap;
+}
+
+// Rotate the original cut, including its translucent edges, once per load.
+// Every pixel maps to exactly one cell without resampling or generated art.
+fn QuarterTurn(strip: art.Bitmap, clockwise: bool) -> art.Bitmap {
+    let side = strip.h;
+    let pixels = Bytes.New((side*side*4) as int32);
+    var y: int64 = 0;
+    while (y < side) {
+        var x: int64 = 0;
+        while (x < side) {
+            let src = ((y*strip.w+4*side+x)*4) as int32;
+            var offset = x*side+side-1-y;
+            if (!clockwise) { offset = (side-1-x)*side+y; }
+            let dst = (offset*4) as int32;
+            pixels[dst] = strip.rgba[src];
+            pixels[dst+1] = strip.rgba[src+1];
+            pixels[dst+2] = strip.rgba[src+2];
+            pixels[dst+3] = strip.rgba[src+3];
+            x += 1;
+        }
+        y += 1;
+    }
+    return new art.Bitmap { w:side, h:side, rgba:pixels };
+}
+
+pub fn Load() -> Cast {
+    let cut = Strip("FantasyWarrior/Attack1",162,7);
+    return new Cast {
+        idle:Strip("FantasyWarrior/Idle",162,10),
+        run:Strip("FantasyWarrior/Run",162,8),
+        jump:Strip("FantasyWarrior/Jump",162,3),
+        fall:Strip("FantasyWarrior/Fall",162,3),
+        cut:cut, down:QuarterTurn(cut,true), up:QuarterTurn(cut,false),
+        lift:Strip("FantasyWarrior/Attack2",162,7),
+        cleave:Strip("FantasyWarrior/Attack3",162,8),
+        hurt:Strip("FantasyWarrior/Take hit",162,3),
+        flight:Strip("FlyingEye/Flight",150,8),
+        dive:Strip("FlyingEye/Attack",150,8),
+        stagger:Strip("FlyingEye/Take Hit",150,4),
+        death:Strip("FlyingEye/Death",150,4)
+    };
+}
+
+// Strips share a square cell size. Keep the original padding so the feet
+// don't shift when a cape or blade reaches beyond the body.
+fn Paint(img: frame.Image, sheet: art.Bitmap, index: int64, x: int64, y: int64,
+         face: int64, scale: int64, originX: int64, originY: int64, opacity: int64, flash: int64) {
+    let side = sheet.h;
+    Assert(index >= 0 && (index+1)*side <= sheet.w);
+    let top = y-originY*scale;
+    var left = x-originX*scale;
+    if (face < 0) { left = x-(side-originX)*scale; }
+    if (left >= img.w || left+side*scale <= 0 || top >= img.h || top+side*scale <= 0) { return; }
+    var row: int64 = 0;
+    while (row < side) {
+        let py = top+row*scale;
+        if (py < img.h && py+scale > 0) {
+            var i = ((row*sheet.w+index*side)*4) as int32;
+            var col: int64 = 0;
+            while (col < side) {
+                let alpha = sheet.rgba[i+3] as int64;
+                if (alpha > 0) {
+                    var px = left+col*scale;
+                    if (face < 0) { px = left+(side-col-1)*scale; }
+                    var r = sheet.rgba[i] as int64;
+                    var g = sheet.rgba[i+1] as int64;
+                    var b = sheet.rgba[i+2] as int64;
+                    // Backlight only existing edge texels. The lit edge stays
+                    // on the moon side when the actor changes direction.
+                    if (row > 0 && col > 0 && col+1 < side && g < 186) {
+                        let north = i+3-((sheet.w*4) as int32);
+                        var dx = face;
+                        if (x < 410) { dx = -dx; }
+                        let edge = north-(4*dx) as int32;
+                        if (sheet.rgba[edge] < 32) {
+                            var weight: int64 = 58;
+                            if (sheet.rgba[north] < 32) { weight = 117; }
+                            r += (149-r)*weight/255;
+                            g += (222-g)*weight/255;
+                            b += (255-b)*weight/255;
+                        }
+                    }
+                    if (flash > 0) {
+                        r += (255-r)*flash/255;
+                        g += (229-g)*flash/255;
+                        b += (182-b)*flash/255;
+                    }
+                    frame.FillRectAlpha(img,px,py,scale,scale,r,g,b,alpha*opacity/255);
+                }
+                i += 4;
+                col += 1;
+            }
+        }
+        row += 1;
+    }
+}
+
+// InSwing allows either side of a vertical attack. Lean towards the
+// recorded contact point on impact, including a hit behind slashFace.
+fn Vertical(img: frame.Image, cast: Cast, s: game.State, x: int64, y: int64) {
+    var face = s.slashFace;
+    var reach: int64 = 0;
+    var drop: int64 = 0;
+    if (s.connected) {
+        let dx = (s.hitX-s.x)*86/256;
+        if (dx != 0) { face = 1; if (dx < 0) { face = -1; } }
+        reach = Math.Imin(27,Math.Imax(0,dx*face-50));
+        let dy = (s.y-s.hitY)*86/256;
+        drop = Math.Imin(9,Math.Imax(0,dy-76));
+    }
+    // Chest pivot (81,76) becomes (86,81) clockwise or (76,81)
+    // counterclockwise. The full crescent stays on the attack side.
+    if (s.slashDir < 0) {
+        Paint(img,cast.down,0,x+face*reach,y-60+drop,face,3,86,81,255,0);
+    } else {
+        Paint(img,cast.up,0,x,y-60,-face,3,76,81,255,0);
+    }
+}
+
+fn Swing(img: frame.Image, cast: Cast, s: game.State, x: int64, y: int64) {
+    if (s.slash > 0 && s.slashDir != 0) {
+        Vertical(img,cast,s,x,y);
+        return;
+    }
+    var strip = cast.cut;
+    var index: int64 = 4;
+    if (s.slashDir > 0) {
+        strip = cast.lift;
+        if (s.windup > 0) { index = (3-s.windup)/2; }
+        else { index = 5; }
+    } else if (s.slashDir < 0) {
+        strip = cast.cleave;
+        if (s.windup == 3) { index = 0; }
+        else if (s.windup > 0) { index = 3; }
+        else { index = 7; }
+    } else {
+        if (s.windup > 0) { index = 4-s.windup; }
+        else if (s.recovery > 0) { index = 5+(10-s.recovery)/5; }
+    }
+    Paint(img,strip,index,x,y,s.slashFace,3,81,101,255,0);
+}
+
+pub fn Player(img: frame.Image, cast: Cast, s: game.State, x: int64, y: int64, moving: bool) {
+    if (s.hurtFx > 8) {
+        let age = 16-s.hurtFx;
+        Paint(img,cast.hurt,age/3,x,y,s.face,3,81,101,255,Math.Imax(0,90-age*35));
+        return;
+    }
+    if (s.dashTicks > 0) {
+        let age = game.DashTime-s.dashTicks;
+        let index = 1+age/2+2*(age/4);
+        if (age > 0) { Paint(img,cast.run,index,x-s.face*26,y,s.face,3,81,101,68,0); }
+        Paint(img,cast.run,index,x,y,s.face,3,81,101,255,0);
+        return;
+    }
+    if (s.windup+s.slash+s.recovery > 0) {
+        Swing(img,cast,s,x,y);
+        return;
+    }
+    if (s.ground < 0) {
+        if (s.vy > 0) {
+            Paint(img,cast.jump,Math.Imax(0,2-s.vy/14),x,y,s.face,3,81,101,255,0);
+        } else {
+            Paint(img,cast.fall,Math.Imin(2,-s.vy/12),x,y,s.face,3,81,101,255,0);
+        }
+    } else if (moving) {
+        Paint(img,cast.run,s.tick/4%8,x,y,s.face,3,81,101,255,0);
+    } else {
+        Paint(img,cast.idle,s.tick/7%10,x,y,s.face,3,81,101,255,0);
+    }
+}
+
+// The iris moves in the original strips. Anchor it to the light at
+// (x + 24*face, y - 64), including the transition from tell to dive.
+fn Eye(img: frame.Image, strip: art.Bitmap, index: int64, x: int64, y: int64,
+       face: int64, irisX: int64, irisY: int64, flash: int64) {
+    Paint(img,strip,index,x+face*22,y-66,face,4,irisX,irisY,255,flash);
+}
+
+pub fn Warden(img: frame.Image, cast: Cast, s: game.State, x: int64, y: int64) {
+    let face = s.enemyFace;
+    let timer = s.enemyTimer;
+    if (s.defeated) {
+        if (s.hitFx > 0) {
+            let index = (12-s.hitFx)/3;
+            let base = Math.Imin(101,90+index*7);
+            Paint(img,cast.death,index,x,y,face,4,78,base,255,0);
+        }
+        return;
+    }
+    let flash = Math.Imax(0,s.hitFx-9)*24;
+    if (s.enemyPhase == 4) {
+        let age = 7-timer;
+        var index = (age+1)/2;
+        if (age == 1) { index = 0; }
+        Paint(img,cast.stagger,index,x,y,face,4,78,90,255,flash);
+    } else if (s.enemyPhase == 1) {
+        let index = (game.TellTime-timer)*6/game.TellTime;
+        if (index == 0) { Eye(img,cast.dive,index,x,y,face,84,73,flash); }
+        else if (index == 1) { Eye(img,cast.dive,index,x,y,face,83,72,flash); }
+        else if (index == 5) { Eye(img,cast.dive,index,x,y,face,80,67,flash); }
+        else { Eye(img,cast.dive,index,x,y,face,78,66,flash); }
+    } else if (s.enemyPhase == 2) {
+        if (timer >= 6) { Eye(img,cast.dive,6,x,y,face,91,77,flash); }
+        else { Eye(img,cast.dive,7,x,y,face,90,77,flash); }
+    } else {
+        var index = s.tick/5%8;
+        if (s.enemyPhase == 3) { index = (32-timer)/4; }
+        var irisY: int64 = 73;
+        if (index == 1 || index == 4) { irisY = 74; }
+        if (index == 2 || index == 3) { irisY = 75; }
+        if (index >= 6) { irisY = 72; }
+        Eye(img,cast.flight,index,x,y,face,84,irisY,flash);
+    }
+}

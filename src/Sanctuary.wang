@@ -1,0 +1,243 @@
+import "CanvasAsset.wang" as art;
+import "Frame.wang" as frame;
+import "Map.wang" as map;
+
+@Version("1")
+
+// Original texels stay in the two GothicVania packs. These passes apply
+// night lighting, crop tiles and lay out the five one-way platforms.
+let Rock: int64 = 0;
+let Sky: int64 = 1;
+let Range: int64 = 2;
+let Graves: int64 = 3;
+let Iron: int64 = 4;
+let Shadow: int64 = 5;
+let Pillar: int64 = 6;
+
+fn Sample(img: frame.Image, sheet: art.Bitmap, sx: int64, sy: int64, w: int64, h: int64,
+          x: int64, y: int64, width: int64, height: int64, pass: int64, flip: bool) {
+    Assert(sx >= 0 && sy >= 0 && sx+w <= sheet.w && sy+h <= sheet.h);
+    let left = Math.Imax(0,-x);
+    let right = Math.Imin(img.w-x,width);
+    var j = Math.Imax(0,-y);
+    let end = Math.Imin(img.h-y,height);
+    while (j < end) {
+        let ty = sy + j*h/height;
+        var i = left;
+        while (i < right) {
+            var tx = i*w/width;
+            if (flip) { tx = w-1-tx; }
+            let index = ((ty*sheet.w+sx+tx)*4) as int32;
+            let a = sheet.rgba[index+3] as int64;
+            if (a > 0) {
+                let r = sheet.rgba[index] as int64;
+                let g = sheet.rgba[index+1] as int64;
+                let b = sheet.rgba[index+2] as int64;
+                let u = x+i;
+                let v = y+j;
+                let lum = (2*r+3*g+b)/6;
+                if (pass == Sky) {
+                    // Cool moonlight. The clouds, the moon and its texture
+                    // are sampled from the same original sky as one plane.
+                    let mist = Math.Imin(72,Math.Imax(0,(v-135)/5));
+                    let pale = Math.Imax(0,98-((u-768)*(u-768)+(v-260)*(v-260))/1340);
+                    let k = r*4/5 + pale/2;
+                    let rim = Math.Imax(0,215-Math.Iabs(u-768)/5);
+                    let cyan = k*rim/440;
+                    frame.Plot(img,u,v,6+k*4/5+mist/3,10+k+mist+cyan/2,23+k*9/10+b/2+mist);
+                } else if (pass == Range) {
+                    let fog = Math.Imin(84,j/3);
+                    let beam = Math.Imax(0,88-Math.Iabs(u-550)/6);
+                    frame.Plot(img,u,v,22+lum/2+fog/2+beam/3,39+lum+fog+beam/2,82+lum+fog+beam/2);
+                } else if (pass == Graves) {
+                    let fog = Math.Imax(0,50-Math.Iabs(j-102)/3);
+                    frame.Plot(img,u,v,9+r/2+fog/2,19+g+fog,41+b/2+fog);
+                } else if (pass == Shadow) {
+                    frame.Blend(img,u,v,3+lum/7,6+lum/5,15+lum/4,a);
+                } else if (pass == Pillar) {
+                    frame.Blend(img,u,v,8+lum/2,15+lum*4/5,29+b*3/4+lum/6,a);
+                } else if (pass == Iron) {
+                    frame.Blend(img,u,v,r*3/4,14+g*4/5,19+b*4/5,a);
+                } else {
+                    let fade = Math.Imax(32,140-(v-400)/3);
+                    frame.Blend(img,u,v,r*fade/224,6+g*fade/157,13+b*fade/168,a);
+                }
+            }
+            i += 1;
+        }
+        j += 1;
+    }
+}
+
+fn Prop(img: frame.Image, tex: art.Bitmap, x: int64, base: int64, scale: int64, pass: int64, flip: bool) {
+    Sample(img,tex,0,0,tex.w,tex.h,x-tex.w*scale/2,base-tex.h*scale,tex.w*scale,tex.h*scale,pass,flip);
+}
+
+fn Cemetery(name: string) -> art.Bitmap {
+    return art.Load("assets/Cemetery/"+name+".png");
+}
+
+pub class Stage {
+    sky: frame.Image;
+    peaks: frame.Image;
+    ridge: frame.Image;
+    walls: frame.Image;
+    front: frame.Image;
+    peakRuns: frame.Spans;
+    ridgeRuns: frame.Spans;
+    wallRuns: frame.Spans;
+    frontRuns: frame.Spans;
+    flame: art.Bitmap;
+}
+
+fn Shadows(img: frame.Image) {
+    let tree = Cemetery("tree-3");
+    let shrub = Cemetery("bush-small");
+    let stone = Cemetery("stone-2");
+    // The close layer passes the lens faster than the actors. Keep its
+    // centre clear of the health display and the landing line.
+    Prop(img,tree,-110,836,6,Shadow,true);
+    Prop(img,tree,3120,836,6,Shadow,false);
+    Prop(img,shrub,273,832,6,Shadow,true);
+    Prop(img,stone,405,837,5,Shadow,false);
+    Prop(img,shrub,532,829,5,Shadow,false);
+    Prop(img,shrub,980,852,5,Shadow,true);
+    Prop(img,stone,1460,836,4,Shadow,true);
+    Prop(img,shrub,1529,828,5,Shadow,false);
+    Prop(img,shrub,1995,834,5,Shadow,false);
+    Prop(img,stone,2225,855,5,Shadow,false);
+    Prop(img,shrub,2650,840,5,Shadow,true);
+}
+
+// The front corners come from the cap and coping in the church tilesheet.
+// Align the visual edge to the Q8 plane even for spans that end mid-tile.
+fn Deck(img: frame.Image, tiles: art.Bitmap, left: int64, right: int64, y: int64, id: int64) {
+    let width = right-left;
+    let bays = (width+53)/92;
+    var i: int64 = 0;
+    while (i < bays) {
+        let x = left+width*i/bays;
+        let w = left+width*(i+1)/bays-x;
+        var j: int64 = 0;
+        while (y+39+j*96 < img.h) {
+            var source: int64 = 240;
+            if (j == 0) {
+                source = 288;
+                if ((id+i)%4 == 1) { source = 192; }
+                if (id == 1 || id == 2) { source = 240; }
+            }
+            var row: int64 = 32;
+            if (source != 240) { row = 16; }
+            let length = 80-row;
+            let py = y+37+j*96;
+            Sample(img,tiles,source,row,32,length,x,py,w,96,Rock,false);
+            j += 1;
+        }
+        // Stone lip and the darker line beneath it.
+        Sample(img,tiles,48,32,32,31,x,y,w,43,Pillar,i%2==0);
+        Sample(img,tiles,64,168,48,10,x,y-1,w,9,Iron,(id+i)%2==0);
+        i += 1;
+    }
+}
+
+fn Decor(img: frame.Image, tiles: art.Bitmap) {
+    let column = art.Load("assets/Church/column.png");
+    let tree = Cemetery("tree-1");
+    let other = Cemetery("tree-2");
+    let large = Cemetery("bush-large");
+    let small = Cemetery("bush-small");
+    let statue = Cemetery("statue");
+    let grave = Cemetery("stone-1");
+    let broken = Cemetery("stone-3");
+    let head = Cemetery("stone-4");
+    let grass = Cemetery("tileset");
+    var id: int64 = 0;
+    while (id < map.Count()) {
+        let p = map.At(id);
+        let left = 1208+(p.x-p.hx)*86/256;
+        let right = 1208+(p.x+p.hx)*86/256;
+        let mid = (left+right)/2;
+        let top = 628-p.y*86/256;
+        if (id == 2) {
+            Sample(img,grass,224,48,32,55,mid-32,top-106,64,110,Pillar,false);
+            Prop(img,tree,left+7,top,3,Pillar,false);
+            Prop(img,small,right-39,top+7,2,Rock,false);
+            Prop(img,grave,left+22,top+3,3,Rock,true);
+        }
+        if (id == 1) {
+            Prop(img,broken,left+42,top+2,2,Pillar,false);
+            Prop(img,large,right-51,top+5,2,Pillar,true);
+        }
+        if (id == 0) {
+            Prop(img,other,left+53,top,3,Pillar,true);
+            Prop(img,head,left+128,top+8,3,Pillar,true);
+            Prop(img,grave,left+41,top,2,Pillar,false);
+            Prop(img,small,left+74,top+4,3,Rock,true);
+            Prop(img,statue,right-78,top+5,3,Pillar,false);
+            Prop(img,large,right-43,top+8,2,Rock,false);
+        }
+        if (id == 3) {
+            Sample(img,tiles,192,96,80,48,right-174,top-94,160,96,Pillar,false);
+            Prop(img,small,left+28,top+9,2,Rock,true);
+        }
+        if (id == 4) {
+            Prop(img,column,right-32,top+3,3,Pillar,false);
+            Prop(img,statue,right-60,top,2,Pillar,false);
+            Prop(img,small,right-74,top+3,2,Rock,true);
+            Sample(img,tiles,256,98,16,46,mid+13,top-184,64,184,Iron,false);
+        }
+        Deck(img,tiles,left,right,top,id);
+        if (id < 3) {
+            Sample(img,grass,64,50,64,30,left,top-31,128,60,Rock,false);
+            if (id != 1) { Sample(img,grass,64,50,64,30,right-128,top-31,128,60,Rock,true); }
+        }
+        id += 1;
+    }
+}
+
+pub fn Load() -> Stage {
+    let sky = frame.ImageNew(1800,896);
+    let peaks = frame.ImageNew(1664,800);
+    let ridge = frame.ImageNew(2048,816);
+    let walls = frame.ImageNew(2504,835);
+    let front = frame.ImageNew(3100,825);
+    let moon = Cemetery("background");
+    let mountains = Cemetery("mountains");
+    let graves = Cemetery("graveyard");
+    Sample(sky,moon,0,0,384,224,0,0,1536,896,Sky,false);
+    Sample(sky,moon,0,0,66,224,1536,0,264,896,Sky,false);
+    var x: int64 = 0;
+    while (x < peaks.w) {
+        Sample(peaks,mountains,0,0,192,179,x,293,768,716,Range,false);
+        x += 768;
+    }
+    x = 0;
+    while (x < ridge.w) {
+        Sample(ridge,graves,0,0,384,123,x,387,1152,431,Graves,false);
+        x += 1152;
+    }
+    let tiles = art.Load("assets/Church/tileset.png");
+    Decor(walls,tiles);
+    Shadows(front);
+    let a = frame.Index(peaks);
+    let b = frame.Index(ridge);
+    let c = frame.Index(walls);
+    let d = frame.Index(front);
+    return new Stage { sky:sky, peaks:peaks, ridge:ridge, walls:walls, front:front,
+        peakRuns:a, ridgeRuns:b, wallRuns:c, frontRuns:d, flame:art.Load("assets/Church/fireball.png") };
+}
+
+pub fn Draw(img: frame.Image, stage: Stage, cam: int64, lift: int64, shake: int64) {
+    img.Pan(stage.sky,358+cam/8,109-lift/6);
+    img.Overlay(stage.peaks,stage.peakRuns,166+cam/4,76-lift/3);
+    img.Overlay(stage.ridge,stage.ridgeRuns,320+cam/2,88-lift/2);
+    img.Overlay(stage.walls,stage.wallRuns,568+cam+shake,115-lift);
+}
+
+pub fn Foreground(img: frame.Image, stage: Stage, cam: int64, lift: int64) {
+    img.Overlay(stage.front,stage.frontRuns,836+cam*7/5,104-lift*4/5);
+}
+
+pub fn Flame(img: frame.Image, stage: Stage, x: int64, y: int64, tick: int64) {
+    Sample(img,stage.flame,tick/6%3*26,0,26,26,x-39,y-39,78,78,Iron,false);
+}
