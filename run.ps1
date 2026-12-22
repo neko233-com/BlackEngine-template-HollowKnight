@@ -1,7 +1,7 @@
 #requires -Version 7.7
 [CmdletBinding()]
 param(
-    [ValidateSet('play','replay','smoke','verify','shots')][string]$Mode = 'play',
+    [ValidateSet('play','replay','smoke','verify','shots','draw-time','display')][string]$Mode = 'play',
     [switch]$Prepare,
     [ValidateRange(10,86400)][int]$Seconds = 600
 )
@@ -17,8 +17,15 @@ try {
     & (Join-Path $engine 'tools/read-scene.ps1') $plan.MainScene | Out-Null
     if ($Mode -eq 'verify') {
         Invoke-BeProcess $wang @('check','src/main.wang') 60
-        Invoke-BeProcess $wang @('test','tests/World.test.wang') 90
-        Invoke-BeProcess $wang @('test','tests/World.test.wang','--native') 120
+        foreach ($test in 'tests/World.test.wang','tests/Composition.test.wang') {
+            Invoke-BeProcess $wang @('test',$test) 90
+            Invoke-BeProcess $wang @('test',$test,'--native') 120
+        }
+    }
+    if ($Mode -eq 'draw-time') {
+        Invoke-BeProcess $wang @('build-bin','tests/DrawTime.wang','--backend','native','--no-plugins','-o','build/draw') 180
+        Invoke-BeProcess (Join-Path $PSScriptRoot "build/draw/lantern-vault$extension") @() 90
+        return
     }
     if ($Mode -in 'verify','shots') {
         [void][IO.Directory]::CreateDirectory((Join-Path $PSScriptRoot 'build/shots'))
@@ -51,6 +58,11 @@ try {
         Write-Verbose 'Using default Wang cache. Run with -Prepare if gui v0.4.0 is missing.'
     }
     [void](Get-BeGuiRoot -Editor $window)
+    if ($Mode -eq 'display') {
+        Invoke-BeProcess $wang @('build-bin','src/DisplayProof.wang','--backend','native','--no-plugins','-o','build/display') 180
+        Invoke-BeProcess (Join-Path $window "build/display/hollowknight-window$extension") @() 90
+        return
+    }
     Invoke-BeProcess $wang @('build-bin','src/main.wang','--backend','native','--no-plugins','-o','build/bin') 180
     Set-Location $PSScriptRoot
     $argv = @()

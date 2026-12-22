@@ -1,0 +1,89 @@
+import "Frame.wang" as frame;
+@Version("1")
+
+fn Abs(x: int64) -> int64 {
+    if (x < 0) { return -x; }
+    return x;
+}
+
+fn Seed(x: int64) -> int64 {
+    let n = (8191*x + 773) % 65521;
+    return n*n % 65521;
+}
+
+// A feathered brush: keep the centre in quarter pixels so slow pans do
+// not produce a staircase on the leaf silhouettes.
+fn Stroke(img: frame.Image, x4: int64, y: int64, radius: int64, light: int64) {
+    if (y < 0 || y >= img.h || (y >= 90 && y < img.h - 75)) { return; }
+    var x = (x4-radius)/4 - 3;
+    let end = (x4+radius)/4 + 3;
+    while (x <= end) {
+        let coverage = radius + 11 - Abs(4*x - x4);
+        if (coverage > 0) {
+            var a = 10*coverage;
+            if (a > 240) { a = 240; }
+            frame.Blend(img,x,y,2+light/4,4+light/2,11+light,a);
+        }
+        x += 1;
+    }
+}
+
+fn Petal(img: frame.Image, x: int64, y: int64, dx: int64, dy: int64, width: int64, light: int64) {
+    let n = Abs(dy);
+    var i: int64 = 0;
+    while (i < n) {
+        let t = i*256/n;
+        let curve = t*(512-t);
+        let r = width*t*(256-t)/4096;
+        Stroke(img,x*4+curve*dx/16384,y+dy*i/n,r,light);
+        i += 1;
+    }
+}
+
+// Foreground tendrils and buds close to the lens.
+fn Hanging(img: frame.Image, x: int64, n: int64, seed: int64) {
+    let sway = (seed%36 - 18)*n/(n+18);
+    var j: int64 = 0;
+    while (j < n) {
+        let bend = (4*sway*j*(n-j))/(n*n);
+        let px = x + bend;
+        Stroke(img,4*px,j,6+(n-j)/4,0);
+        if (j%17 == 2) {
+            let side = (j/17+seed)%2*2-1;
+            let size = 17 + Seed(seed+j)%24;
+            let length = size*(n-j)/(n-j+8);
+            Petal(img,px,j,side*(length*2/3),length,length/4,1);
+        }
+        j += 1;
+    }
+}
+
+fn Bloom(img: frame.Image, x: int64, height: int64) {
+    let y = img.h - height;
+    Petal(img,x,img.h,9,-height,3,7);
+    Petal(img,x+8,y,-height/3,-height/3,6,13);
+    Petal(img,x+8,y,height/4,-height/2,6,10);
+    Petal(img,x+8,y,-4,-height*3/5,7,5);
+}
+
+pub fn Foreground(img: frame.Image, offset: int64) {
+    // Overscan both directions to include leaves rooted outside the view.
+    frame.FillRectAlpha(img,0,img.h-15,img.w,9,2,4,11,115);
+    frame.FillRect(img,0,img.h-7,img.w,7,2,4,11);
+    var slot = offset/31 - 4;
+    while (slot*31-offset < img.w+110) {
+        let seed = Seed(slot);
+        let x = slot*31-offset + seed%15;
+        let edge = Abs(x - img.w/2);
+        let weight = edge*edge*100/(img.w*img.w/4);
+        let n = 12 + seed%15 + weight/3;
+        if (weight > 23) {
+            Hanging(img,x,(weight-23)*(23+seed%69)/100,seed);
+        }
+        if (weight > 12 && seed%3 == 0) { Bloom(img,x,weight/2); }
+        Petal(img,x,img.h+9,-n/2,-n,4+n/6,6);
+        Petal(img,x,img.h+6,seed%51-25,-(n+seed%18),5+n/7,2);
+        Petal(img,x,img.h+7,seed%24-12,-n/2-13,14,0);
+        slot += 1;
+    }
+}

@@ -23,12 +23,13 @@ pub class State {
         self.deaths += 1;
     }
 
-    fn Move(dx: int64, dz: int64, jump: bool) {
-        var speed: int64 = 24;
-        if (dx != 0 && dz != 0) { speed = 17; }
+    fn Move(dx: int64, jump: bool) {
         if (dx != 0) { self.face = dx; }
-        self.x += dx * speed;
-        self.z += dz * speed;
+        // Difference of quantized endpoints avoids drift on a round trip.
+        // A separate depth offset survives movement and still affects contacts.
+        let before = level.Depth(self.x);
+        self.x += dx * 24;
+        self.z += level.Depth(self.x) - before;
 
         // First displacement 39, then 37, ... . Each impulse rises 400 in 20 ticks.
         if (jump && (self.ground >= 0 || (self.wing && !self.spent))) {
@@ -95,7 +96,7 @@ let BeaconRadius: int64 = 224;
 fn Patrol(tick: int64) -> int64 {
     var phase = tick % 192;
     if (phase > 96) { phase = 192 - phase; }
-    return level.At(3).z + phase * 6 - 288;
+    return level.At(3).z + phase * 260 / 96 - 130;
 }
 
 pub fn New() -> State {
@@ -119,15 +120,15 @@ fn Within(dx: int64, dz: int64, radius: int64) -> bool {
     return dx * dx + dz * dz <= radius * radius;
 }
 
-// dx/dz are -1, 0 or +1. Jump and attack are press edges, never held levels.
-pub fn Step(s: State, dx: int64, dz: int64, jump: bool, attack: bool) -> State {
+// dx is -1, 0 or +1. Jump and attack are press edges, never held levels.
+pub fn Step(s: State, dx: int64, jump: bool, attack: bool) -> State {
     let n = Snapshot(s);
     if (s.won) { return n; }
     n.tick += 1;
     if (!n.defeated) { n.enemyZ = Patrol(n.tick); }
     if (n.slash > 0) { n.slash -= 1; }
     if (attack && n.slash == 0) { n.slash = SlashTicks; }
-    n.Move(dx, dz, jump);
+    n.Move(dx, jump);
     n.Interact();
     return n;
 }

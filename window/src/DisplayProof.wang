@@ -1,0 +1,96 @@
+// Standalone native check. Run in the foreground without pressing keys.
+import gui;
+import "../../src/World.wang" as game;
+import "Input.wang" as input;
+import "Screen.wang" as screen;
+
+@Version("1")
+
+// Feed the same Ui.key field as gui.poll. No OS events are injected.
+fn main() {
+    let v = gui.window("Lantern Vault  /  Display check", 1280, 720);
+    let c = input.New(v);
+    var wait: int64 = 0;
+    while (wait < 150 && !c.active) {
+        gui.poll(v);
+        gui.begin(v);
+        gui.present(v);
+        c.Read(v);
+        wait += 1;
+        Time.SleepMs(10);
+    }
+    Assert(c.active);
+    let start = game.New();
+    v.key = 65; c.Read(v); Assert(c.dx == -1);
+    let left = game.Step(start, c.dx, c.Jump(), c.Attack());
+    Assert(left.x < start.x);
+    v.key = 68; c.Read(v); Assert(c.dx == 1);
+    let back = game.Step(left, c.dx, c.Jump(), c.Attack());
+    Assert(back.x == start.x && back.z == start.z);
+    v.key = 37; c.Read(v); Assert(c.dx == -1);
+    v.key = 39; c.Read(v); Assert(c.dx == 1);
+    v.key = 87; c.Read(v); Assert(c.dx == 0);
+    v.key = 83; c.Read(v); Assert(c.dx == 0);
+    v.key = 38; c.Read(v); Assert(c.dx == 0);
+    v.key = 40; c.Read(v); Assert(c.dx == 0);
+    Assert(!c.Jump() && !c.Attack() && !c.Restart() && !c.Quit());
+    v.key = 32; c.Read(v); c.Read(v);
+    let airborne = game.Step(back, c.dx, c.Jump(), c.Attack());
+    Assert(airborne.y > back.y && airborne.ground == -1 && !c.Jump());
+    c.Read(v);
+    Assert(!c.Jump());
+    v.key = 74; c.Read(v);
+    v.key = 0; c.Read(v);
+    let attack = game.Step(airborne, c.dx, c.Jump(), c.Attack());
+    Assert(attack.slash > 0 && !c.Attack());
+    v.key = 82; c.Read(v);
+    let width = v.width;
+    v.width = 0; c.Read(v);
+    Assert(!c.active && !c.Restart());
+    v.width = width; c.Read(v);
+    Assert(c.active && !c.Restart());
+    v.key = 0; c.Read(v);
+    v.key = 82; c.Read(v); Assert(c.Restart());
+    v.key = 27; c.Read(v); Assert(c.Quit());
+    c.Close();
+    Io.Println("synthetic window events ok");
+    Measure(v, 640, 360);
+    Measure(v, 1280, 720);
+    gui.shutdown(v);
+}
+
+fn Measure(v: gui.Ui, width: int64, height: int64) {
+    let count = 4 * width * height;
+    let pixels = Bytes.New(count as int32);
+    var i: int64 = 0;
+    while (i < width * height) {
+        let dst = i * 4;
+        let offset = dst as int32;
+        pixels[offset] = (i % 256) as int32;
+        pixels[offset + 1] = (i % 128) as int32;
+        pixels[offset + 2] = ((i / width) % 256) as int32;
+        pixels[offset + 3] = 255;
+        i += 1;
+    }
+    let monitor = screen.Open(v, width, height);
+    var frames: int64 = 0;
+    var elapsed: int64 = 0;
+    var read: int64 = 0;
+    while (frames < 36) {
+        gui.poll(v);
+        Assert(!v.close && v.width == 1280 && v.height == 720);
+        pixels[0] = frames as int32;
+        // CPU time for staging, texture upload and draw submission.
+        // Exclude swap, software game rendering and readback.
+        let start = gui.micros();
+        monitor.Draw(v, pixels);
+        let us = gui.micros() - start;
+        if (frames >= 6) { elapsed += us; }
+        if (frames == 35) { read = monitor.CheckFrame(v, pixels); }
+        gui.present(v);
+        frames += 1;
+    }
+    monitor.Close(v);
+    let mean = elapsed / 30;
+    Io.Println("frame={width}x{height} samples=30 meanSubmitUs={mean} scanlineChanges={read}");
+}

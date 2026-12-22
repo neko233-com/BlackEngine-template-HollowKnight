@@ -1,15 +1,20 @@
 import "Frame.wang" as frame;
-import "Stone.wang" as ink;
+import "Stone.wang" as stone;
+import "Thicket.wang" as foliage;
 import "Map.wang" as level;
 import "World.wang" as game;
-import "Hollow.wang" as hollow;
+import "Hollow.wang" as air;
+import "Sprites.wang" as art;
 import "Hud.wang" as hud;
 
 @Version("1")
 
 pub class View {
     img: frame.Image;
-    plate: frame.Image;
+    sky: frame.Image;
+    walls: frame.Image;
+    spans: frame.Spans;
+    cast: art.Cast;
     previous: game.State;
 
     pub fn Remember(s: game.State) {
@@ -22,156 +27,29 @@ pub class View {
 }
 
 pub fn New() -> View {
-    let plate = frame.ImageNew(640,360);
-    hollow.Paint(plate);
-    ink.Paint(plate);
-    return new View { img:frame.ImageNew(640,360), plate:plate, previous:game.New() };
-}
-
-fn Wing(img: frame.Image, x: int64, y: int64, size: int64) {
-    var side: int64 = -1;
-    while (side <= 1) {
-        var i: int64 = 0;
-        while (i < 3) {
-            let l = size-i*3;
-            var j: int64 = 0;
-            while (j < l) {
-                let px = x+side*(3+j);
-                let py = y+i*3-j*j/(l+2);
-                ink.Box(img,px,py,1,3,0x39d6ca);
-                ink.Box(img,px,py,1,1,0xedffdd);
-                j += 1;
-            }
-            i += 1;
-        }
-        side += 2;
-    }
-}
-
-fn Shrine(img: frame.Image, s: game.State, wave: int64) {
-    let p = level.At(2);
-    let x = ink.X(p.x,p.z);
-    let y = ink.Y(p.x,p.y,p.z);
-    ink.Ring(img,x,y,17,8,0x83ffdb,false);
-    if (!s.wing) {
-        let cy = y - 25 + wave/5;
-        ink.Mist(img,x,cy,39,0x29ffd2,131);
-        ink.Ring(img,x,cy,21,21,0x4fbcbb,false);
-        Wing(img,x,cy,13);
-        ink.Gem(img,x,cy,5,10,0x19607d);
-        ink.Gem(img,x,cy,3,8,0xf3ffce);
-        ink.Gem(img,x,cy,1,4,0x64f9ef);
-        ink.Gem(img,x,cy-21,2,4,0xffefae);
-    }
-}
-
-fn Beacon(img: frame.Image, s: game.State, wave: int64) {
-    let p = level.At(4);
-    let x = ink.X(p.x,p.z);
-    let y = ink.Y(p.x,p.y,p.z);
-    var light: int64 = 0xc09780;
-    if (s.defeated) { light = 0xffcf68; }
-    if (s.won) {
-        var i: int64 = -18;
-        while (i <= 18) {
-            frame.FillRectAlpha(img,x+i,0,1,y,255,235,142,150-ink.Abs(i)*8);
-            i += 1;
-        }
-    }
-    var side: int64 = -1;
-    while (side <= 1) {
-        let px = x+side*22;
-        let py = y+side*3;
-        ink.Box(img,px-7,py-5,15,7,0x0a182e);
-        ink.Box(img,px-5,py-46,11,42,0x16263d);
-        ink.Box(img,px-4,py-45,4,40,0x395571);
-        ink.Box(img,px+2,py-41,1,33,light);
-        ink.Gem(img,px,py-48,9,15,0x0c1d39);
-        ink.Gem(img,px,py-48,5,11,light);
-        ink.Gem(img,px,py-48,3,7,0x2a3551);
-        ink.Box(img,px-7,py-7,15,2,light);
-        side += 2;
-    }
-    ink.Ring(img,x,y-37,22,23,light,false);
-    let cy = y-37+wave/7;
-    if (s.defeated) { ink.Mist(img,x,cy,44,0xffb33f,130); }
-    if (s.won) { ink.Mist(img,x,cy,61,0xffd44a,180); }
-    ink.Gem(img,x,cy,11,18,0x212036);
-    ink.Gem(img,x,cy,9,16,light);
-    ink.Gem(img,x,cy,6,12,0x57314b);
-    if (s.defeated) { ink.Gem(img,x,cy,5,10,0xfffee2); }
-    else {
-        ink.Ring(img,x,cy-3,3,4,light,false);
-        ink.Box(img,x-4,cy-1,9,6,light);
-        ink.Box(img,x,cy,1,3,0x392339);
-    }
-}
-
-fn Warden(img: frame.Image, z: int64, wave: int64) {
-    let p = level.At(3);
-    let x = ink.X(p.x,z);
-    let y = ink.Y(p.x,p.y,z);
-    let cy = y-21+wave/7;
-    ink.Ring(img,x,y,15,6,0x20374c,true);
-    ink.Mist(img,x,cy,32,0xfa385b,100);
-    var side: int64 = -1;
-    while (side <= 1) {
-        let arm = x+side*15;
-        ink.Gem(img,arm,cy-3,6,13,0x27142f);
-        ink.Gem(img,arm,cy-5,4,9,0xdd465f);
-        ink.Gem(img,arm,cy-8,2,6,0xffb18c);
-        ink.Gem(img,x+side*9,cy+9,4,8,0x300f2d);
-        side += 2;
-    }
-    ink.Gem(img,x,cy,16,20,0x200f2d);
-    ink.Gem(img,x,cy-4,13,14,0x973456);
-    ink.Gem(img,x,cy-8,8,9,0xeb5065);
-    ink.Gem(img,x,cy+1,13,8,0x210e2c);
-    ink.Gem(img,x,cy+1,9,5,0xff523c);
-    ink.Gem(img,x,cy+1,5,3,0xffefae);
-    ink.Box(img,x-1,cy-2,2,7,0x420e32);
-}
-
-fn Courier(img: frame.Image, x: int64, y: int64, s: game.State, moving: bool) {
-    let f = s.face;
-    var bob: int64 = 0;
-    if (moving && s.ground >= 0) { bob = s.tick/5%2*2; }
-    if (s.wing && s.ground < 0 && s.spent) {
-        ink.Mist(img,x,y-13,26,0x56ffcd,118);
-        Wing(img,x,y-13,17);
-    }
-    // The courier carries a glass lantern and wears a saffron travel hood.
-    ink.Box(img,x-6,y-5,4,5-bob,0x13152a);
-    ink.Box(img,x+2,y-5,4,3+bob,0x13152a);
-    let cy = y-15-bob;
-    ink.Gem(img,x,cy+5,11,7,0x121932);
-    ink.Gem(img,x,cy+4,8,6,0x21758b);
-    ink.Box(img,x-2,cy+3,4,6,0x61d6c5);
+    let walls = frame.ImageNew(2504,835);
     var i: int64 = 0;
-    while (i < 17) {
-        let dy = (s.tick/4+i/3)%8;
-        ink.Box(img,x-f*(6+i),cy+2-ink.Abs(dy-4)-i/5,1,4-i/6,0xf55648);
+    while (i < level.Count()) {
+        let p = level.At(i);
+        stone.Island(walls,i,1208+Pixels(p.x-p.hx),1208+Pixels(p.x+p.hx),628-Pixels(p.y));
         i += 1;
     }
-    ink.Ring(img,x,cy-6,10,10,0x1b1129,true);
-    ink.Ring(img,x,cy-6,9,9,0xd77233,true);
-    ink.Ring(img,x,cy-7,8,8,0xffc551,true);
-    ink.Ring(img,x+f*2,cy-5,7,6,0x322237,true);
-    ink.Box(img,x+f*5,cy-7,2,4,0xfffbe5);
-    ink.Box(img,x-f,cy-7,2,4,0xfffbe5);
-    ink.Gem(img,x-f*4,cy-12,4,2,0xfff6b8);
-    ink.Box(img,x-7,cy+1,14,3,0xfa5b39);
-    ink.Box(img,x-5,cy+1,9,1,0xffb24f);
-    let lx = x+f*11;
-    ink.Box(img,lx-3,cy+2,7,9,0x39243a);
-    ink.Mist(img,lx,cy+6,15,0xff9c22,130);
-    ink.Box(img,lx-2,cy+4,5,5,0xffec7e);
-    ink.Box(img,lx-1,cy+4,2,4,0xffffdd);
-    if (s.slash > 0) {
-        ink.Ring(img,x,cy+5,43,20,0xfde396,false);
-        ink.Ring(img,x,cy+5,41,19,0xf9ffe5,false);
-        ink.Gem(img,x+f*43,cy+5,5,10,0xffffff);
-    }
+    let spans = frame.Index(walls);
+    return new View {
+        img:frame.ImageNew(1280,720), sky:air.Distant(), walls:walls, spans:spans, cast:art.Load(), previous:game.New()
+    };
+}
+
+// Parallel optical rays along Z. World X cannot tilt an edge and a change
+// of depth alone cannot lift a character off the top of its platform.
+pub fn Pixels(q: int64) -> int64 { return q*86/256; }
+
+pub fn Track(x: int64) -> int64 { return air.Limit(Pixels(x),-568,656); }
+
+// Follow the rise of the route, not each individual jump.
+pub fn Lift(x: int64) -> int64 {
+    let t = air.Limit(Pixels(x)-85,0,470);
+    return t*t*(1410-2*t)*115/(470*470*470);
 }
 
 fn Lerp(a: int64, b: int64, alpha: float64) -> int64 {
@@ -180,32 +58,178 @@ fn Lerp(a: int64, b: int64, alpha: float64) -> int64 {
     return a + (delta as int64);
 }
 
-pub fn Draw(v: View, s: game.State, alpha: float64) {
-    let img = v.img;
-    frame.Copy(img,v.plate);
-    let wave = ink.Abs(s.tick%80-40)-20;
-    Shrine(img,s,wave);
-    Beacon(img,s,wave);
-    var t = alpha;
-    if (v.previous.deaths != s.deaths || s.won) { t = 1.0; }
-    let x = Lerp(v.previous.x,s.x,t);
-    let z = Lerp(v.previous.z,s.z,t);
-    let y = Lerp(v.previous.y,s.y,t);
-    let ez = Lerp(v.previous.enemyZ,s.enemyZ,t);
-    let px = ink.X(x,z);
-    let py = ink.Y(x,y,z);
-    var i: int64 = 0;
-    while (i < level.Count()) {
-        let p = level.At(i);
-        if (ink.Abs(p.x-x) <= p.hx && ink.Abs(p.z-z) <= p.hz && y >= p.y) {
-            let sy = ink.Y(x,p.y,z);
-            ink.Ring(img,px,sy,10,4,0x162339,true);
-            if (s.ground < 0) { ink.Ring(img,px,sy,11,5,0xffda85,false); }
+fn Shade(img: frame.Image, x: int64, y: int64, radius: int64) {
+    var i = -radius;
+    while (i <= radius) {
+        var j: int64 = -6;
+        while (j <= 6) {
+            let a = 1 + i*i*4/(radius*radius);
+            let shadow = 157 - i*i*157/(radius*radius) - j*j*4;
+            if (shadow > 0) { frame.Blend(img,x+i,y+j,2,9,21,shadow/a); }
+            j += 1;
         }
         i += 1;
     }
-    if (!s.defeated && ez <= z) { Warden(img,ez,wave); }
-    Courier(img,px,py,s,v.previous.x != s.x || v.previous.z != s.z);
-    if (!s.defeated && ez > z) { Warden(img,ez,wave); }
+}
+
+// A warm point light strikes only solid ledges. Evaluate distance to the
+// front face in XYZ so a source on another depth plane lights it less.
+fn Bounce(img: frame.Image, p: level.Platform, left: int64, right: int64,
+          top: int64, lx: int64, ly: int64, lz: int64) {
+    let depth = Pixels(p.z+p.hz-lz);
+    var x = air.Limit(lx-135,left,right);
+    while (x < right && x <= lx+135) {
+        let dx = x-lx;
+        let d = dx*dx+depth*depth;
+        var j: int64 = -10;
+        while (j < 76) {
+            let dy = top+j-ly;
+            let energy = 295000/(1800+d+dy*dy);
+            let weight = (76-j)*(76-j);
+            frame.Blend(img,x,top+j,255,159,57,energy*weight/6600);
+            j += 1;
+        }
+        x += 1;
+    }
+}
+
+fn Shrine(v: View, cx: int64, base: int64, s: game.State, wave: int64) {
+    let p = level.At(4);
+    let x = cx+Pixels(p.x);
+    let y = base-Pixels(p.y);
+    if (x > v.img.w+230) { return; }
+    let img = v.img;
+    var locked: int64 = 1;
+    if (s.defeated) {
+        locked = 0;
+        air.Light(img,x,y-95,179,0xffcb64,83+wave/2);
+    }
+    if (s.won) {
+        var i: int64 = -73;
+        while (i <= 73) {
+            let strength = (5329-i*i)/49;
+            frame.FillRectAlpha(img,x+i,0,1,y-93,255,220,131,strength);
+            i += 1;
+        }
+        air.Light(img,x,y-98,225,0xffdfa0,108);
+    }
+    art.Paint(img,v.cast.shrine,x,y+2,1,locked);
+    if (s.defeated) {
+        air.Light(img,x,y-95,95,0xffb73b,119);
+        air.Light(img,x,y-95,35,0xfffaaf,211);
+    }
+}
+
+fn Warden(v: View, cx: int64, base: int64, z: int64, wave: int64) {
+    let p = level.At(3);
+    let x = cx+Pixels(p.x);
+    if (x > v.img.w+146 || x < -146) { return; }
+    let y = base-Pixels(p.y);
+    let hover = y-20+wave/2;
+    let pulse = air.Limit(107+Pixels(z-p.z),48,155);
+    Shade(v.img,x,y,44);
+    air.Light(v.img,x,hover-65,114,0xf02b5a,pulse/2);
+    art.Paint(v.img,v.cast.guard,x,hover,1,0);
+    air.Light(v.img,x-34,hover-66,45,0xff1423,pulse);
+    air.Light(v.img,x-34,hover-66,11,0xffce69,120);
+}
+
+fn Relic(v: View, cx: int64, base: int64, wave: int64) {
+    let p = level.At(2);
+    let x = cx+Pixels(p.x);
+    if (x < -150) { return; }
+    let y = base-Pixels(p.y)-46+wave/3;
+    air.Light(v.img,x,y-37,142,0x4dffcc,102);
+    air.Light(v.img,x,y-37,70,0xb1ffe2,157);
+    art.Paint(v.img,v.cast.wing,x,y,1,0);
+    air.Light(v.img,x,y-37,20,0xc0ffee,145);
+}
+
+fn Cut(img: frame.Image, x: int64, y: int64, face: int64, remaining: int64) {
+    // Taper a curved luminous blade from the hand out to the hit radius.
+    var i: int64 = -85;
+    while (i < 86) {
+        let edge = (7225-i*i)*120/7225;
+        let w = (edge+5)*(remaining+2)/87+1;
+        let px = x+face*(16+edge+(10-remaining)*3);
+        var j = -w*2;
+        while (j <= w*2) {
+            let a = (4*w*w-j*j)*remaining*22/(4*w*w);
+            frame.Blend(img,px+j,y+i,128,247,255,a);
+            if (j*j <= w*w/2) { frame.Blend(img,px+j,y+i,255,255,233,remaining*28); }
+            j += 1;
+        }
+        i += 1;
+    }
+}
+
+fn Courier(v: View, x: int64, y: int64, s: game.State, moving: bool, wave: int64) {
+    let img = v.img;
+    let f = s.face;
+    let lamp = x+f*32;
+    var bob = wave/12;
+    if (s.ground >= 0) { Shade(img,x,y,29); }
+    if (s.ground < 0 && s.spent) {
+        air.Light(img,x,y-45,106,0x78fce2,83);
+        art.Paint(img,v.cast.wing,x-f*45,y-19,f,156);
+        var i: int64 = 0;
+        while (i < 16) {
+            let k = (s.tick*3+i*17)%71;
+            let px = x-f*(k+i*7%34);
+            let py = y-23+k+i*i%37;
+            air.Light(img,px,py,7,0x7df9ff,80);
+            frame.FillRect(img,px,py,2,2,198,255,241);
+            i += 1;
+        }
+    }
+    if (s.ground < 0) {
+        art.Paint(img,v.cast.rise,x,y,f,0);
+    } else if (moving && s.tick%16 < 10) {
+        art.Paint(img,v.cast.stride,x,y+1,f,0);
+    } else {
+        art.Paint(img,v.cast.idle,x,y+1+bob,f,0);
+    }
+    air.Light(img,lamp,y-28,68,0xffa825,59+wave/3);
+    air.Light(img,lamp,y-28,19,0xffd054,77);
+    if (s.slash > 0) { Cut(img,x,y-57,f,s.slash); }
+}
+
+pub fn Draw(v: View, s: game.State, alpha: float64) {
+    let img = v.img;
+    var t = alpha;
+    if (s.deaths != v.previous.deaths || s.won) { t = 1.0; }
+    let x = Lerp(v.previous.x,s.x,t);
+    let y = Lerp(v.previous.y,s.y,t);
+    let z = Lerp(v.previous.z,s.z,t);
+    let ez = Lerp(v.previous.enemyZ,s.enemyZ,t);
+    let cam = Track(x);
+    let lift = Lift(x);
+    let cx = 640-cam;
+    let base = 513+lift;
+    let px = cx+Pixels(x);
+    let py = base-Pixels(y);
+    var wave = s.tick%80;
+    if (wave > 40) { wave = 80-wave; }
+    wave -= 20;
+    air.Pan(img,v.sky,cam,lift);
+    air.Motes(img,s.tick,cam,lift);
+    img.Overlay(v.walls,v.spans,568+cam,115-lift);
+    var id: int64 = 0;
+    while (id < level.Count()) {
+        let p = level.At(id);
+        let left = cx+Pixels(p.x-p.hx);
+        let right = cx+Pixels(p.x+p.hx);
+        let top = base-Pixels(p.y);
+        if (px+170 >= left && px-170 <= right && py < top+40) {
+            Bounce(img,p,left,right,top,px+s.face*32,py-28,z);
+        }
+        id += 1;
+    }
+    if (!s.wing) { Relic(v,cx,base,wave); }
+    Shrine(v,cx,base,s,wave);
+    if (!s.defeated && ez <= z) { Warden(v,cx,base,ez,wave); }
+    Courier(v,px,py,s,v.previous.x != s.x,wave);
+    if (!s.defeated && ez > z) { Warden(v,cx,base,ez,wave); }
+    foliage.Foreground(img,cam*8/5);
     hud.Draw(img,s);
 }

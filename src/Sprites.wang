@@ -1,0 +1,101 @@
+import "Frame.wang" as frame;
+import "CanvasAsset.wang" as art;
+
+@Version("1")
+
+pub class Sprite {
+    w: int64;
+    h: int64;
+    pivot: int64;
+    data: bytes;
+}
+
+// Resolve 4x4 samples in premultiplied space once. Reject nearly transparent
+// edge noise so neighbouring cells cannot leave a rectangle in the scene.
+fn Cell(sheet: art.Bitmap, left: int64, top: int64, right: int64, bottom: int64,
+        pivot: int64, height: int64) -> Sprite {
+    let w = (right-left)*height/(bottom-top);
+    let pixels = Bytes.New((w*height*4) as int32);
+    var y: int64 = 0;
+    while (y < height) {
+        var x: int64 = 0;
+        while (x < w) {
+            var a: int64 = 0;
+            var r: int64 = 0;
+            var g: int64 = 0;
+            var b: int64 = 0;
+            var n: int64 = 0;
+            while (n < 16) {
+                let sx = left+(8*x+n%4*2+1)*(right-left)/(w*8);
+                let sy = top+(8*y+n/4*2+1)*(bottom-top)/(height*8);
+                let j = ((sy*sheet.w+sx)*4) as int32;
+                let alpha = sheet.rgba[j+3] as int64;
+                if (alpha > 18) {
+                    r += (sheet.rgba[j] as int64)*alpha;
+                    g += (sheet.rgba[j+1] as int64)*alpha;
+                    b += (sheet.rgba[j+2] as int64)*alpha;
+                    a += alpha;
+                }
+                n += 1;
+            }
+            if (a > 0) {
+                let i = ((y*w+x)*4) as int32;
+                pixels[i] = (r/a) as int32;
+                pixels[i+1] = (g/a) as int32;
+                pixels[i+2] = (b/a) as int32;
+                pixels[i+3] = (a/16) as int32;
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    return new Sprite { w:w, h:height, pivot:(pivot-left)*w/(right-left), data:pixels };
+}
+
+pub class Cast {
+    idle: Sprite;
+    stride: Sprite;
+    rise: Sprite;
+    guard: Sprite;
+    wing: Sprite;
+    shrine: Sprite;
+}
+
+pub fn Load() -> Cast {
+    let atlas = art.Load("assets/Atlas.png");
+    Assert(atlas.w == 1536 && atlas.h == 1024);
+    return new Cast {
+        idle:Cell(atlas,20,34,415,425,268,116),
+        stride:Cell(atlas,519,39,955,428,784,114),
+        rise:Cell(atlas,1045,4,1481,373,1332,109),
+        guard:Cell(atlas,43,500,487,978,246,146),
+        wing:Cell(atlas,537,574,995,878,771,75),
+        shrine:Cell(atlas,1142,456,1424,970,1284,215)
+    };
+}
+
+pub fn Paint(img: frame.Image, cel: Sprite, x: int64, bottom: int64, face: int64, tint: int64) {
+    if (x+cel.w < 0 || x-cel.w >= img.w) { return; }
+    var dy: int64 = 0;
+    while (dy < cel.h) {
+        var dx: int64 = 0;
+        while (dx < cel.w) {
+            let i = ((dy*cel.w+dx)*4) as int32;
+            let a = cel.data[i+3] as int64;
+            if (a > 0) {
+                let r = cel.data[i] as int64;
+                let g = cel.data[i+1] as int64;
+                let b = cel.data[i+2] as int64;
+                let px = x+face*(dx-cel.pivot);
+                let py = bottom+dy-cel.h;
+                if (tint == 0) { frame.Blend(img,px,py,r,g,b,a); }
+                else if (tint == 1) {
+                    let k = (r*2+g+b)/4;
+                    frame.Blend(img,px,py,k/4,k/2,k*2/3+15,a);
+                } else { frame.Blend(img,px,py,126,255,246,a*tint/255); }
+            }
+            dx += 1;
+        }
+        dy += 1;
+    }
+}

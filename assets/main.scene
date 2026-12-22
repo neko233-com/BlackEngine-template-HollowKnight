@@ -1,12 +1,12 @@
 {
   "format":"be.scene/1",
-  "camera":{"eye":[7,12,16],"target":[3,0,-2],"fov":42},
+  "camera":{"eye":[0.75,2,23],"target":[0.75,2,0],"fov":42},
   "sun":{"direction":[-0.35,-1,-0.65],"intensity":0.85,"ambient":0.32},
   "nodes":[
-    {"id":0,"name":"Crossing","mesh":"cube","rgb":"387789","position":[0,-0.5,0],"scale":[6,1,4]},
-    {"id":1,"name":"Steps","mesh":"cube","rgb":"59A2A6","position":[0,0,-5],"scale":[4,1,3]},
-    {"id":2,"name":"Wing","mesh":"cube","rgb":"7BEACA","position":[-5,0.5,-5],"scale":[3,1,3]},
-    {"id":3,"name":"Watch","mesh":"cube","rgb":"92637F","position":[6,2,0],"scale":[4,1,4]},
-    {"id":4,"name":"Beacon","mesh":"cube","rgb":"F3BA62","position":[11,2,0],"scale":[4,1,3]}
+    {"id":0,"name":"Crossing","mesh":"cube","rgb":"387789","position":[0,-0.5,0],"scale":[6,1,2]},
+    {"id":1,"name":"Steps","mesh":"cube","rgb":"59A2A6","position":[-5,0,-1],"scale":[3,1,2]},
+    {"id":2,"name":"Wing","mesh":"cube","rgb":"7BEACA","position":[-10,0.5,-2],"scale":[3,1,2]},
+    {"id":3,"name":"Watch","mesh":"cube","rgb":"92637F","position":[6,2,1.19921875],"scale":[4,1,2]},
+    {"id":4,"name":"Beacon","mesh":"cube","rgb":"F3BA62","position":[11,2,2.19921875],"scale":[4,1,2]}
   ]
 }

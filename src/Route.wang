@@ -2,14 +2,16 @@ import "World.wang" as game;
 
 @Version("1")
 
+pub let TickGoal: int64 = 332;
+pub let TraceGoal: int64 = 478797278;
+pub let StateGoal: int64 = 1649373006;
+
 // A recorded sequence of button edges. Never teleport or write inventory.
 pub fn Next(s: game.State) -> game.State {
     let t = s.tick;
-    if (t < 54) { return game.Step(s, 0, -1, t == 9, false); }
-    if (t < 108) { return game.Step(s, -1, 0, t == 63, false); }
-    if (t < 162) { return game.Step(s, 1, 0, t == 114, false); }
-    if (t < 216) { return game.Step(s, 0, 1, t == 168, false); }
-    return game.Step(s, 1, 0, t == 216 || t == 236 || t == 292, t == 266);
+    if (t < 108) { return game.Step(s, -1, t == 9 || t == 63, false); }
+    let jump = t == 114 || t == 168 || t == 216 || t == 236 || t == 292;
+    return game.Step(s, 1, jump, t == 266);
 }
 
 pub fn Until(tick: int64) -> game.State {

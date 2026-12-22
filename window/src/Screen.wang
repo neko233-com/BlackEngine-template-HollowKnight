@@ -15,17 +15,24 @@ pub class Screen {
     bind: ptr;
     update: ptr;
 
-    pub fn Draw(v: gui.Ui, rgb: List<int64>) {
+    pub fn Draw(v: gui.Ui, pixels: bytes) {
         let t = self.texture;
-        Assert(rgb.Len() == t.width * t.height * 3);
+        let limit = pixels.Len();
+        let bits = self.bits;
+        Assert(limit == t.width * t.height * 4 && limit % 16 == 0);
+        // Native indirect calls take raw pointers. Copy four RGBA8 pixels
+        // per checked vector load into our reusable OpenGL upload buffer.
         var i: int32 = 0;
-        var dst: int64 = 0;
-        while (i < rgb.Len()) {
-            let pixel = rgb.Get(i) + rgb.Get(i + 1) * 256 + rgb.Get(i + 2) * 65536;
-            // Supported desktop targets are little endian. Store opaque alpha.
-            Ptr.StoreI32(Ptr.Add(self.bits, dst), pixel - 16777216);
-            dst += 4;
-            i += 3;
+        while (i < limit) {
+            let packed = Simd.Load(pixels, i);
+            // The low word of each pair must be unsigned before widening.
+            let a = Simd.Lane(packed, 0) as uint32;
+            let b = Simd.Lane(packed, 1) as int64;
+            let c = Simd.Lane(packed, 2) as uint32;
+            let d = Simd.Lane(packed, 3) as int64;
+            Ptr.StoreI64(Ptr.Add(bits, i), (a as int64) + b * 4294967296);
+            Ptr.StoreI64(Ptr.Add(bits, i + 8), (c as int64) + d * 4294967296);
+            i += 16;
         }
         gui.begin(v);
         Ptr.CallVoid(self.bind, 3553, t.image.id);
@@ -40,8 +47,8 @@ pub class Screen {
     }
 
     // Smoke mode only. Read the centre scanline before swapping. At integer
-    // scale compare every RGB sample with the top-down software frame.
-    pub fn CheckFrame(v: gui.Ui) -> int64 {
+    // scale compare every RGBA sample with the top-down software frame.
+    pub fn CheckFrame(v: gui.Ui, pixels: bytes) -> int64 {
         let row = Ptr.Alloc(4 * v.width);
         let w = self.texture.width;
         let h = self.texture.height;
@@ -56,10 +63,11 @@ pub class Screen {
             if (Ptr.LoadI32(pixel) != Ptr.LoadI32(row)) { changes += 1; }
             if (integer) {
                 let index = (v.height - 1 - y) / scale * w + i / scale;
-                let src = Ptr.Add(self.bits, 4 * index);
+                let src = 4 * index;
                 var c: int64 = 0;
-                while (c < 3) {
-                    let delta = Ptr.LoadU8(Ptr.Add(pixel, c)) - Ptr.LoadU8(Ptr.Add(src, c));
+                while (c < 4) {
+                    let channel = src + c;
+                    let delta = Ptr.LoadU8(Ptr.Add(pixel, c)) - pixels[channel as int32];
                     Assert(delta >= -1 && delta <= 1);
                     c += 1;
                 }

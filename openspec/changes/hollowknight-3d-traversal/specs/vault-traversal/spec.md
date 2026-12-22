@@ -15,7 +15,7 @@ The simulation SHALL check both horizontal axes on every landing and grant at mo
 The game SHALL require the wing and the guardian's defeat before the beacon can light.
 
 #### Scenario: Complete the vault
-- **WHEN** the player travels north and west, takes the wing, returns via the crossing, jumps twice east, strikes the guardian and reaches the beacon
+- **WHEN** the player jumps across both western gaps, takes the wing, returns via the crossing, jumps twice east, strikes the guardian and reaches the beacon
 - **THEN** the beacon lights and completion remains stable until a restart
 
 #### Scenario: Sealed beacon

@@ -47,21 +47,13 @@ pub fn Save(img: frame.Image, path: string) -> int64 {
     let width = img.w as int32;
     let height = img.h as int32;
     let limit = png.encoded_len_rgba8(width, height);
-    let rgba = Bytes.New(width * height * 4);
-    var src: int32 = 0;
-    var dst: int32 = 0;
+    let rgba = img.rgba;
+    var i: int32 = 0;
     var lit = false;
-    while (dst < rgba.Len()) {
-        let r = img.rgb.Get(src);
-        let g = img.rgb.Get(src + 1);
-        let b = img.rgb.Get(src + 2);
-        if (r + g + b > 0) { lit = true; }
-        rgba[dst] = r as int32;
-        rgba[dst + 1] = g as int32;
-        rgba[dst + 2] = b as int32;
-        rgba[dst + 3] = 255;
-        src += 3;
-        dst += 4;
+    while (i < rgba.Len()) {
+        if (rgba[i+3] != 255) { Panic("incomplete composition {path}"); }
+        if (rgba[i] != 0 || rgba[i+1] != 0 || rgba[i+2] != 0) { lit = true; }
+        i += 4;
     }
     if (!lit) { Panic("black frame {path}"); }
     let encoded = png.encode_rgba8(rgba, 0, width, height, width * 4, limit);
@@ -83,14 +75,10 @@ pub fn CheckRepeat(img: frame.Image, path: string, hash: int64) {
         Panic("PNG readback failed for {path}");
     }
     var src: int32 = 0;
-    var dst: int32 = 0;
     while (src < count) {
-        if (decoded.data[src] != img.rgb.Get(dst) ||
-            decoded.data[src + 1] != img.rgb.Get(dst + 1) ||
-            decoded.data[src + 2] != img.rgb.Get(dst + 2) || decoded.data[src + 3] != 255) {
+        if (decoded.data[src] != img.rgba[src]) {
             Panic("redraw differs from {path} at RGBA offset {src}");
         }
-        src += 4;
-        dst += 3;
+        src += 1;
     }
 }

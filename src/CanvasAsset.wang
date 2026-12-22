@@ -1,0 +1,125 @@
+import binary;
+import checksum;
+import fs;
+import zlib;
+
+@Version("1")
+
+// Packed, top-down RGBA8. RGB artwork receives full opacity.
+pub class Bitmap {
+    w: int64;
+    h: int64;
+    rgba: bytes;
+}
+
+fn Magnitude(v: int32) -> int32 {
+    if (v < 0) { return -v; }
+    return v;
+}
+
+fn Predict(mode: int32, left: int32, up: int32, corner: int32) -> int32 {
+    if (mode == 0) { return 0; }
+    if (mode == 1) { return left; }
+    if (mode == 2) { return up; }
+    if (mode == 3) { return (left + up) / 2; }
+    let guess = left + up - corner;
+    let a = Magnitude(guess - left);
+    let b = Magnitude(guess - up);
+    let c = Magnitude(guess - corner);
+    if (a <= b && a <= c) { return left; }
+    if (b <= c) { return up; }
+    return corner;
+}
+
+fn Expand(raw: bytes, width: int32, height: int32, channels: int32) -> bytes {
+    let row = width * 4;
+    let pixels = Bytes.New(row * height);
+    var src: int32 = 0;
+    var dst: int32 = 0;
+    while (dst < pixels.Len()) {
+        let mode = raw[src] as int32;
+        if (mode > 4) { Panic("invalid PNG row filter"); }
+        src += 1;
+        let start = dst;
+        while (dst < start + row) {
+            pixels[dst + 3] = 255;
+            var channel: int32 = 0;
+            while (channel < channels) {
+                let pos = dst + channel;
+                var left: int32 = 0;
+                var up: int32 = 0;
+                var corner: int32 = 0;
+                if (dst > start) { left = pixels[pos - 4] as int32; }
+                if (start > 0) {
+                    up = pixels[pos - row] as int32;
+                    if (dst > start) { corner = pixels[pos - row - 4] as int32; }
+                }
+                let residual = raw[src] as int32;
+                pixels[pos] = (residual + Predict(mode, left, up, corner)) % 256;
+                src += 1;
+                channel += 1;
+            }
+            dst += 4;
+        }
+    }
+    return pixels;
+}
+
+// Static, non-interlaced truecolor PNG. Validate all chunk CRCs, including
+// metadata. Reject transparency keys and animated images instead of losing data.
+pub fn Load(path: string) -> Bitmap {
+    let file = fs.read_byte_buf(path);
+    let size = file.Len();
+    if (size < 65 || size > 33554432 || binary.read_be(file, 0, 4) != 0x89504e47 ||
+        binary.read_be(file, 4, 4) != 0x0d0a1a0a) { Panic("invalid PNG {path}"); }
+    let w = binary.read_be(file, 16, 4);
+    let h = binary.read_be(file, 20, 4);
+    if (w < 1 || h < 1 || w > 8192 || h > 8192 || w * h > 8388608) {
+        Panic("PNG dimensions out of range {path}");
+    }
+    if (file[24] != 8 || (file[25] != 2 && file[25] != 6) ||
+        file[26] != 0 || file[27] != 0 || file[28] != 0) { Panic("expected RGB8 or RGBA8 PNG {path}"); }
+    let stream = Bytes.New(size);
+    let crc = checksum.new_crc32();
+    var cursor: int32 = 8;
+    var count: int32 = 0;
+    var closed = false;
+    var ended = false;
+    while (cursor < size) {
+        if (size - cursor < 12) { Panic("short PNG chunk {path}"); }
+        let length = binary.read_be(file, cursor, 4);
+        if (length > (size - cursor - 12) as int64) { Panic("bad PNG chunk length {path}"); }
+        let n = length as int32;
+        crc.reset();
+        if (!crc.write_window(file, cursor + 4, n + 4) ||
+            crc.sum() != binary.read_be(file, cursor + 8 + n, 4)) { Panic("PNG CRC mismatch {path}"); }
+        let tag = binary.read_be(file, cursor + 4, 4);
+        if (cursor == 8) {
+            if (tag != 0x49484452 || n != 13) { Panic("missing IHDR {path}"); }
+        } else if (tag == 0x49444154) {
+            if (closed || !binary.copy(stream, count, file, cursor + 8, n)) { Panic("invalid IDAT {path}"); }
+            count += n;
+        } else if (tag == 0x49454e44) {
+            if (n != 0 || cursor + 12 != size) { Panic("invalid IEND {path}"); }
+            ended = true;
+        } else {
+            if (file[cursor + 4] < 97 || tag == 0x74524e53 || tag == 0x6163544c) {
+                Panic("unsupported PNG chunk {path}");
+            }
+            if (count > 0) { closed = true; }
+        }
+        cursor += n + 12;
+    }
+    if (!ended || count == 0) { Panic("incomplete PNG {path}"); }
+    let width = w as int32;
+    let height = h as int32;
+    var channels: int32 = 3;
+    if (file[25] == 6) { channels = 4; }
+    let expected = (width * channels + 1) * height;
+    // Permit geometric growth in zlib, then require the exact scanline count.
+    var limit: int32 = 256;
+    while (limit < expected) { limit *= 2; }
+    let data = zlib.decode_window(stream, 0, count, count, limit, 2000000000);
+    if (!data.ok || data.data.Len() != expected) { Panic("invalid IDAT {path} " + data.code); }
+    return new Bitmap { w: w, h: h, rgba: Expand(data.data, width, height, channels) };
+}

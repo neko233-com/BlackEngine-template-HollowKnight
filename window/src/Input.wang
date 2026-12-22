@@ -23,7 +23,6 @@ pub class Controls {
     keys: List<Key>;
     active: bool;
     dx: int64;
-    dz: int64;
 
     fn Bind(v: gui.Ui, physical: int64, vk: int64, symbol: int64) {
         var code: int64 = 0;
@@ -74,11 +73,8 @@ pub class Controls {
         self.active = focused;
         let keys = self.keys;
         self.dx = 0;
-        self.dz = 0;
         if (keys.Get(0).held || keys.Get(1).held) { self.dx -= 1; }
         if (keys.Get(2).held || keys.Get(3).held) { self.dx += 1; }
-        if (keys.Get(4).held || keys.Get(5).held) { self.dz -= 1; }
-        if (keys.Get(6).held || keys.Get(7).held) { self.dz += 1; }
     }
 
     fn Edge(index: int32) -> bool {
@@ -88,10 +84,10 @@ pub class Controls {
         return pressed;
     }
 
-    pub fn Jump() -> bool { return self.Edge(8); }
-    pub fn Attack() -> bool { return self.Edge(9); }
-    pub fn Restart() -> bool { return self.Edge(10); }
-    pub fn Quit() -> bool { return self.Edge(11); }
+    pub fn Jump() -> bool { return self.Edge(4); }
+    pub fn Attack() -> bool { return self.Edge(5); }
+    pub fn Restart() -> bool { return self.Edge(6); }
+    pub fn Quit() -> bool { return self.Edge(7); }
 
     pub fn Close() {
         if (!Ptr.IsNull(self.scratch)) { Ptr.Free(self.scratch); }
@@ -100,7 +96,7 @@ pub class Controls {
 
 pub fn New(v: gui.Ui) -> Controls {
     let c = new Controls { platform: os.platform(), app: focus.New(), foreground: Ptr.Null(),
-        query: Ptr.Null(), scratch: Ptr.Null(), keys: List.New(), active: false, dx: 0, dz: 0 };
+        query: Ptr.Null(), scratch: Ptr.Null(), keys: List.New(), active: false, dx: 0 };
     if (c.platform == "windows") {
         c.foreground = Ptr.Resolve("user32.dll", "GetForegroundWindow");
         c.query = Ptr.Resolve("user32.dll", "GetKeyState");
@@ -115,8 +111,6 @@ pub fn New(v: gui.Ui) -> Controls {
     if (c.platform != "macos") { Assert(!Ptr.IsNull(c.foreground) && !Ptr.IsNull(c.query)); }
     c.Bind(v, 0, 65, 97);   c.Bind(v, 123, 37, 0xff51); // A / left
     c.Bind(v, 2, 68, 100);  c.Bind(v, 124, 39, 0xff53); // D / right
-    c.Bind(v, 13, 87, 119); c.Bind(v, 126, 38, 0xff52); // W / up
-    c.Bind(v, 1, 83, 115);  c.Bind(v, 125, 40, 0xff54); // S / down
     c.Bind(v, 49, 32, 32);  // Space
     c.Bind(v, 38, 74, 106); // J
     c.Bind(v, 15, 82, 114); // R

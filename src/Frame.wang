@@ -1,3 +1,5 @@
+import binary;
+
 @Version("1")
 
 fn Byte(value: int64) -> int64 {
@@ -6,51 +8,119 @@ fn Byte(value: int64) -> int64 {
     return value;
 }
 
-// Top-down, tightly packed RGB. Only the owner mutates the channel list.
+// Top-down, premultiplied RGBA8. Only the owner mutates the pixel buffer.
 pub class Image {
     w: int64;
     h: int64;
-    rgb: List<int64>;
+    rgba: bytes;
 
     fn Write(x: int64, y: int64, r: int64, g: int64, b: int64, a: int64) {
         if (a <= 0 || x < 0 || x >= self.w || y < 0 || y >= self.h) { return; }
-        let i = 3 * (self.w * y + x);
-        let red = i as int32;
-        let green = (i + 1) as int32;
-        let blue = (i + 2) as int32;
+        let i = ((self.w*y+x)*4) as int32;
         if (a >= 255) {
-            self.rgb.Set(red,Byte(r));
-            self.rgb.Set(green,Byte(g));
-            self.rgb.Set(blue,Byte(b));
+            self.rgba[i] = Byte(r) as int32;
+            self.rgba[i+1] = Byte(g) as int32;
+            self.rgba[i+2] = Byte(b) as int32;
+            self.rgba[i+3] = 255;
             return;
         }
-        let keep = 255 - a;
-        self.rgb.Set(red,(Byte(r) * a + self.rgb.Get(red) * keep) / 255);
-        self.rgb.Set(green,(Byte(g) * a + self.rgb.Get(green) * keep) / 255);
-        self.rgb.Set(blue,(Byte(b) * a + self.rgb.Get(blue) * keep) / 255);
+        let keep = 255-a;
+        let rr = Byte(r)*a + (self.rgba[i] as int64)*keep;
+        let gg = Byte(g)*a + (self.rgba[i+1] as int64)*keep;
+        let bb = Byte(b)*a + (self.rgba[i+2] as int64)*keep;
+        let aa = a + (self.rgba[i+3] as int64)*keep/255;
+        self.rgba[i] = (rr/255) as int32;
+        self.rgba[i+1] = (gg/255) as int32;
+        self.rgba[i+2] = (bb/255) as int32;
+        self.rgba[i+3] = aa as int32;
     }
 
-    fn Restore(src: Image) {
-        Assert(self.w == src.w && self.h == src.h);
-        let count = self.rgb.Len();
-        var channel: int32 = 0;
-        while (channel < count) {
-            self.rgb.Set(channel,src.rgb.Get(channel));
-            channel += 1;
+    pub fn Pan(sky: Image, x0: int64, y0: int64) {
+        Assert(x0 >= 0 && y0 >= 0 && x0+self.w <= sky.w && y0+self.h <= sky.h);
+        let count = (self.w*4) as int32;
+        var y: int64 = 0;
+        while (y < self.h) {
+            let from = ((y+y0)*sky.w+x0)*4;
+            let to = y*self.w*4;
+            Assert(binary.copy(self.rgba,to as int32,sky.rgba,from as int32,count));
+            y += 1;
         }
     }
+
+    pub fn Overlay(layer: Image, runs: Spans, x0: int64, y0: int64) {
+        Assert(x0 >= 0 && y0 >= 0 && x0+self.w <= layer.w && y0+self.h <= layer.h);
+        var y: int64 = 0;
+        while (y < self.h) {
+            let row = (y+y0) as int32;
+            var i = runs.rows.Get(row);
+            let limit = runs.rows.Get(row+1);
+            while (i < limit) {
+                var x = runs.edges.Get(i);
+                var right = runs.edges.Get(i+1);
+                i += 2;
+                if (x < x0) { x = x0; }
+                if (right > x0+self.w) { right = x0+self.w; }
+                if (x < right) {
+                    var src = (((y+y0)*layer.w+x)*4) as int32;
+                    var dst = ((y*self.w+x-x0)*4) as int32;
+                    let n = ((right-x)*4) as int32;
+                    if (layer.rgba[src+3] == 255) {
+                        Assert(binary.copy(self.rgba,dst,layer.rgba,src,n));
+                    } else {
+                        let end = src+n;
+                        while (src < end) {
+                            let amount = 255-(layer.rgba[src+3] as int32);
+                            var j: int32 = 0;
+                            while (j < 3) {
+                                let prior = self.rgba[dst+j] as int32;
+                                let pixel = layer.rgba[src+j] as int32;
+                                self.rgba[dst+j] = pixel + prior*amount/255;
+                                j += 1;
+                            }
+                            src += 4;
+                            dst += 4;
+                        }
+                    }
+                }
+            }
+            y += 1;
+        }
+    }
+}
+
+pub class Spans { rows: List<int32>; edges: List<int64>; }
+
+// Index the immutable rock layer once. Transparent spans have no entries,
+// solid runs use a single copy and only the soft fringe needs blending.
+pub fn Index(layer: Image) -> Spans {
+    let spans = new Spans { rows: List.New(), edges: List.New() };
+    var y: int64 = 0;
+    while (y < layer.h) {
+        spans.rows.Push(spans.edges.Len() as int32);
+        var x: int64 = 0;
+        while (x < layer.w) {
+            let alpha = layer.rgba[((y*layer.w+x)*4+3) as int32];
+            if (alpha == 0) { x += 1; }
+            else {
+                spans.edges.Push(x);
+                x += 1;
+                while (x < layer.w) {
+                    let other = layer.rgba[((y*layer.w+x)*4+3) as int32];
+                    if (other == 0 || (other == 255) != (alpha == 255)) { break; }
+                    x += 1;
+                }
+                spans.edges.Push(x);
+            }
+        }
+        y += 1;
+    }
+    spans.rows.Push(spans.edges.Len() as int32);
+    return spans;
 }
 
 pub fn ImageNew(w: int64, h: int64) -> Image {
-    Assert(w > 0 && h > 0 && w <= 715827882 / h);
-    let data: List<int64> = List.New();
-    let count = w * h * 3;
-    while (data.Len() < count) { data.Push(0); }
-    return new Image { w:w, h:h, rgb:data };
-}
-
-pub fn Copy(dst: Image, src: Image) {
-    dst.Restore(src);
+    Assert(w > 0 && h > 0 && w <= 536870911/h);
+    return new Image { w:w, h:h, rgba:Bytes.New((w*h*4) as int32) };
 }
 
 pub fn Plot(img: Image, x: int64, y: int64, r: int64, g: int64, b: int64) {

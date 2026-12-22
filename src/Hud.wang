@@ -29,91 +29,68 @@ fn Glyph(c: string) -> int64 {
     return 0;
 }
 
-fn Text(img: frame.Image, x: int64, y: int64, label: string, advance: int64,
-        r: int64, g: int64, b: int64) {
+fn Letters(img: frame.Image, x: int64, y: int64, label: string, opacity: int64, shadow: bool) {
     var i: int32 = 0;
     var left = x;
     while (i < label.Len()) {
         var glyph = Glyph(label.Substr(i,1));
-        var row = y + 6;
+        var row = y + 12;
         while (glyph > 0) {
             var bits = glyph % 256;
-            var px = left + 4;
+            var px = left + 8;
             while (bits > 0) {
                 if (bits % 2 == 1) {
-                    frame.Blend(img,px,row - 1,3,9,26,190);
-                    frame.Plot(img,px,row,r,g,b);
+                    if (shadow) { frame.FillRectAlpha(img,px-1,row-1,4,5,4,14,26,opacity/2); }
+                    else { frame.FillRectAlpha(img,px,row,2,2,243,247,236,opacity); }
                 }
                 bits /= 2;
-                px -= 1;
+                px -= 2;
             }
             glyph /= 256;
-            row -= 1;
+            row -= 2;
         }
-        left += advance;
+        left += 14;
         i += 1;
     }
 }
 
-fn Diamond(img: frame.Image, x: int64, y: int64, radius: int64) {
-    var dy: int64 = 0;
-    while (dy <= radius) {
-        let w = radius - dy;
-        frame.Plot(img,x + w,y + dy,255,213,133);
-        frame.Plot(img,x - w,y + dy,255,213,133);
-        frame.Plot(img,x + w,y - dy,255,213,133);
-        frame.Plot(img,x - w,y - dy,255,213,133);
-        dy += 1;
+fn Label(img: frame.Image, x: int64, y: int64, label: string, opacity: int64) {
+    Letters(img,x,y,label,opacity,true);
+    Letters(img,x,y,label,opacity,false);
+}
+
+fn Emblem(img: frame.Image, x: int64, y: int64, done: bool) {
+    var i: int64 = -12;
+    while (i <= 12) {
+        var d = i;
+        if (d < 0) { d = -d; }
+        let w = (12-d)*2/3;
+        frame.FillRectAlpha(img,x-w-2,y+i,5+2*w,1,5,17,32,198);
+        frame.Plot(img,x+w,y+i,214,220,207);
+        frame.Plot(img,x-w,y+i,237,236,201);
+        if (done && w > 2) {
+            frame.FillRect(img,x-w+2,y+i,2*w-3,1,255,213,129);
+        }
+        i += 1;
     }
-}
-
-fn Seal(img: frame.Image, x: int64, y: int64) {
-    Diamond(img,x,y,7);
-    Diamond(img,x,y,2);
-    frame.FillRect(img,x - 10,y,21,1,245,177,87);
-    frame.FillRect(img,x,y - 10,1,21,255,220,131);
-    frame.FillRect(img,x - 1,y - 1,3,3,255,249,208);
-}
-
-fn Mission(img: frame.Image, s: game.State) {
-    var goal = "FIND THE WING";
-    if (s.wing) { goal = "DOUBLE JUMP EAST"; }
-    if (s.wing && (s.ground == 1 || s.ground == 2 || s.z < -650)) { goal = "RETURN TO CENTER"; }
-    if (s.ground == 3 || s.ground == 4) { goal = "SLASH THE GUARD"; }
-    if (s.defeated) { goal = "LIGHT THE BEACON"; }
-    if (s.won) { goal = "VAULT LIT"; }
-    let letters = goal.Len();
-    let start = img.w - 16 - 7 * letters;
-    Diamond(img,start - 12,19,4);
-    if (s.wing) { Diamond(img,start - 12,19,2); }
-    if (s.defeated) { frame.Plot(img,start - 12,19,255,252,195); }
-    Text(img,start,16,goal,7,255,223,154);
-    if (s.won) { Text(img,img.w - 83,31,"R TO RESET",7,185,217,233); }
-}
-
-fn Hint(img: frame.Image, x: int64, y: int64, key: string, action: string) {
-    let letters = key.Len();
-    let size = letters * 7 + 6;
-    frame.FillRectAlpha(img,x,y - 3,size,13,29,74,95,220);
-    frame.FillRect(img,x + 1,y + 10,size - 2,1,94,147,164);
-    Text(img,x + 4,y,key,7,181,249,245);
-    Text(img,x + size + 6,y,action,7,181,205,221);
 }
 
 pub fn Draw(img: frame.Image, s: game.State) {
-    // Soft contrast against the canopy where light passes behind the title.
-    var edge: int64 = 0;
-    while (edge < 8) {
-        frame.FillRectAlpha(img,38 - edge,15 - edge,108 + 2 * edge,9 + 2 * edge,4,14,32,42);
-        edge += 1;
+    var goal = "FIND THE WING";
+    if (s.wing) { goal = "DOUBLE JUMP EAST"; }
+    if (s.wing && s.x < -720) { goal = "RETURN TO CENTER"; }
+    if (s.ground == 3 || s.ground == 4) { goal = "SLASH THE GUARD"; }
+    if (s.defeated) { goal = "LIGHT THE BEACON"; }
+    if (s.won) { goal = "VAULT LIT"; }
+    frame.FillRectAlpha(img,35,46,92,1,249,232,191,177);
+    Emblem(img,52,46,s.wing);
+    Emblem(img,81,46,s.defeated);
+    Emblem(img,110,46,s.won);
+    Label(img,144,39,goal,250);
+    if (s.tick < 140 && !s.wing) {
+        var opacity: int64 = 215;
+        if (s.tick > 90) { opacity = (140-s.tick)*4; }
+        Label(img,370,657,"A D  MOVE     SPACE  JUMP     J  SLASH",opacity);
     }
-    Seal(img,23,19);
-    Text(img,41,16,"LANTERN VAULT",8,238,247,252);
-    Mission(img,s);
-    let x = img.w / 2 - 151;
-    let y = img.h - 22;
-    Hint(img,x,y,"WASD","MOVE");
-    Hint(img,x + 86,y,"SPACE","JUMP");
-    Hint(img,x + 179,y,"J","SLASH");
-    Hint(img,x + 251,y,"R","RESET");
+    if (s.won) { Label(img,565,657,"R   RESTART",240); }
 }

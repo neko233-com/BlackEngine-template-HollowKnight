@@ -8,11 +8,18 @@ pub class Platform {
 
 pub fn Count() -> int64 { return 5; }
 
+// Project one left/right input onto the stage's sloping XZ travel line.
+pub fn Depth(x: int64) -> int64 { return x / 5; }
+
+fn Ledge(x: int64, y: int64, halfWidth: int64) -> Platform {
+    return new Platform { x: x, y: y, z: Depth(x), hx: halfWidth, hz: 256 };
+}
+
 pub fn At(id: int64) -> Platform {
-    if (id == 0) { return new Platform { x: 0, y: 0, z: 0, hx: 768, hz: 512 }; }
-    if (id == 1) { return new Platform { x: 0, y: 128, z: -1280, hx: 512, hz: 384 }; }
-    if (id == 2) { return new Platform { x: -1280, y: 256, z: -1280, hx: 384, hz: 384 }; }
-    if (id == 3) { return new Platform { x: 1536, y: 640, z: 0, hx: 512, hz: 512 }; }
+    if (id == 0) { return Ledge(0, 0, 768); }
+    if (id == 1) { return Ledge(-1280, 128, 384); }
+    if (id == 2) { return Ledge(-2560, 256, 384); }
+    if (id == 3) { return Ledge(1536, 640, 512); }
     Assert(id == 4);
-    return new Platform { x: 2816, y: 640, z: 0, hx: 512, hz: 384 };
+    return Ledge(2816, 640, 512);
 }

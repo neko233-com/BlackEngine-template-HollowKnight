@@ -1,240 +1,74 @@
-import "Frame.wang" as image;
+import "Frame.wang" as frame;
+import "CanvasAsset.wang" as art;
 
 @Version("1")
 
-// A fixed 640 x 360 plate. All seeds are spatial so opening a fresh view
-// gives the same lighting, vines and suspended particles at every tick.
-fn Abs(n: int64) -> int64 {
-    if (n < 0) { return -n; }
-    return n;
+pub fn Limit(x: int64, lo: int64, hi: int64) -> int64 {
+    if (x < lo) { return lo; }
+    if (x > hi) { return hi; }
+    return x;
 }
 
-fn Positive(n: int64) -> int64 {
-    if (n < 0) { return 0; }
-    return n;
-}
-
-fn Seed(n: int64) -> int64 {
-    let a = (n * 719 + 1289) % 65521;
-    return a * a % 65521;
-}
-
-fn Noise(x: int64, size: int64) -> int64 {
-    let n = x / size;
-    let t = x % size;
-    return ((size - t) * (Seed(n) % 256) + t * (Seed(n + 1) % 256)) / size;
-}
-
-fn Sky(img: image.Image) {
+// A distant, independently panning backplane. Keep the whole overscan area
+// so that no picture needs to be loaded or resized in the frame loop.
+pub fn Distant() -> frame.Image {
+    let src = art.Load("assets/Orrery.png");
+    Assert(src.w == 1672 && src.h == 941);
+    let sky = frame.ImageNew(src.w,src.h);
     var y: int64 = 0;
-    while (y < 360) {
+    while (y < src.h) {
         var x: int64 = 0;
-        while (x < 640) {
-            let d = x - 274 - y / 5;
-            let haze = 850000 / (6500 + d * d / 4 + y * y / 2);
-            let bloom = 145000 / (900 + d * d / 6 + y * y / 4);
-            let sea = Positive(285 - y) * Positive(285 - y) / 1550;
-            let grain = Seed(y * 640 + x) % 4;
-            let r = 15 + haze / 4 + bloom / 2 + grain;
-            let g = 22 + haze + sea + bloom / 3 + grain;
-            let b = 54 + haze + sea + bloom / 5 + grain;
-            image.Plot(img,x,y,r,g,b);
+        while (x < src.w) {
+            let index = (y*src.w+x)*4;
+            let i = index as int32;
+            let r = src.rgba[i] as int64;
+            let g = src.rgba[i+1] as int64;
+            let b = src.rgba[i+2] as int64;
+            let edge = (x-825)*(x-825)/6800 + (y-425)*(y-425)/1500;
+            let light = Limit(228 + g/3 - edge,65,310);
+            frame.Plot(sky,x,y,r*light/330,g*light/310,b*light/276+8);
             x += 1;
         }
         y += 1;
     }
+    return sky;
 }
 
-// Approximate one side of a lancet arch as a quadratic offset from
-// the column. The negative space between bays opens into the sea.
-fn Arcade(img: image.Image, offset: int64, radius: int64, top: int64, shade: int64) {
-    var y = top;
-    while (y < 310) {
-        let rise = Positive(top + radius - y);
-        let bend = rise * rise / (radius + radius / 5);
-        let fog = (314 - y) * shade / (310 - top);
-        let cap = Abs(rise - 2);
-        var x: int64 = 0;
-        while (x < 640) {
-            let lane = (x + offset) % (2 * radius) - radius;
-            let d = Abs(lane);
-            let ceil = y - top;
-            let trim = Positive(4 - Abs(y - top - radius + 2));
-            let wall = radius / 6 + bend + trim;
-            if (d < wall || ceil <= 4) {
-                var edge: int64 = 0;
-                if (d >= wall - 2 || ceil == 4 || cap == 0) { edge = 19; }
-                if (d < 2 || ceil == 0) { edge = 12; }
-                if (ceil < radius / 2 && d < radius / 7 - Abs(ceil - radius / 4) / 2) {
-                    edge = 29;
-                }
-                image.Blend(img,x,y,11 + edge / 3,26 + edge,57 + edge,fog);
+pub fn Pan(img: frame.Image, sky: frame.Image, dx: int64, dy: int64) {
+    let x0 = Limit(170 + dx/4,0,sky.w-img.w);
+    let y0 = Limit(126 - dy/3,0,sky.h-img.h);
+    img.Pan(sky,x0,y0);
+}
+
+pub fn Light(img: frame.Image, x: int64, y: int64, radius: int64, c: int64, energy: int64) {
+    let rr = radius*radius;
+    var j = -radius;
+    while (j <= radius) {
+        var i = -radius;
+        while (i <= radius) {
+            let d = rr - i*i - j*j;
+            if (d > 0) {
+                frame.Blend(img,x+i,y+j,c/65536,c/256%256,c%256,energy*d*d/(rr*rr));
             }
-            x += 1;
+            i += 1;
         }
-        y += 1;
-    }
-}
-
-fn Shafts(img: image.Image) {
-    var y: int64 = 0;
-    while (y < 250) {
-        var x: int64 = 0;
-        while (x < 640) {
-            let origin = (x + y / 6) * 512 / (512 + y);
-            let shade = Positive(154 - Abs(origin - 271));
-            if (shade > 0) {
-                let bands = Noise(origin, 17) + Noise(origin, 4) / 3;
-                let a = shade * bands * (250 - y) / 93000;
-                image.Blend(img,x,y,185,252,250,a);
-            }
-            x += 1;
-        }
-        y += 1;
-    }
-}
-
-fn Finials(img: image.Image) {
-    var center: int64 = -47;
-    while (center < 710) {
-        var dx: int64 = -63;
-        while (dx < 63) {
-            let d = Abs(dx);
-            let x = center + dx;
-            let top = 51 - Positive(28 - d * 7) - Positive(8 - d / 2);
-            let rope = 30 + d * (126 - d) / 266;
-            image.Blend(img,x,rope,14,42,72,120);
-            image.Blend(img,x,rope + 1,14,42,72,75);
-            if (d % 7 == 0) {
-                image.FillRectAlpha(img,x,rope,1,51 - rope,14,42,72,100);
-            }
-            if (top < 51) {
-                image.FillRectAlpha(img,x,top,1,51 - top,11,26,57,172);
-            }
-            if (d < 4) {
-                image.FillRectAlpha(img,x,32 + d * 2,1,13 - d * 4,88,189,201,135);
-            }
-            dx += 1;
-        }
-        center += 126;
-    }
-}
-
-// Layered spires and horizontal banks of indigo mist.
-fn Depths(img: image.Image) {
-    var x: int64 = 0;
-    while (x < 640) {
-        let edge = Abs(321 - x);
-        let far = 250 - edge * edge / 1040 - Noise(x + 13,32) / 5 - Noise(x,6) / 8;
-        let mid = 304 - edge * edge / 1320 - Noise(x + 45,19) / 4 - Noise(x,4) / 10;
-        let near = 381 - edge * edge / 930 - Noise(x + 1,11) / 5 - Noise(x,5) / 21;
-        let wave = Noise(x + 70,73) / 8 + Noise(x,11) / 32;
-        var y = far;
-        while (y < 360) {
-            image.Blend(img,x,y,16,34,72,112);
-            if (y > mid) { image.Blend(img,x,y,8,15,45,135); }
-            let mist = Positive(76 - Abs(295 - y + wave));
-            image.Blend(img,x,y,61,111,158,mist);
-            if (y > near) { image.Blend(img,x,y,4,10,32,175); }
-            y += 1;
-        }
-        x += 1;
-    }
-}
-
-fn Leaf(img: image.Image, x: int64, y: int64, side: int64, length: int64, light: int64) {
-    var j: int64 = 0;
-    while (j < length) {
-        let width = (length - Abs(j * 2 - length)) / 4;
-        let cx = x + side * j * (2 * length - j) / length;
-        image.FillRect(img,cx - width,y + j,2 * width + 1,1,6,17 + light,39 + light);
         j += 1;
     }
 }
 
-fn Vine(img: image.Image, x: int64, h: int64, seed: int64, light: int64) {
-    var y: int64 = 0;
-    var last = x;
-    while (y < h) {
-        let cx = x + Noise(y + seed,17) / 23 - 6;
-        image.FillRect(img,cx,y,1 + (h - y) / 53,1,4,14 + light,34 + light);
-        if (y % 6 == 0) {
-            Leaf(img,cx,y,(y / 6 % 2) * 2 - 1,2 + Seed(y + seed) % 7,light);
-        }
-        last = cx;
-        y += 1;
-    }
-    // Teardrop crystal with a dark bevel.
-    var k: int64 = -6;
-    while (k <= 6) {
-        let width = (6 - Abs(k)) / 2;
-        image.FillRect(img,last - width,h + 6 + k,2 * width + 1,1,16,58 + light,87 + light);
-        image.FillRect(img,last - width,h + 6 + k,width,1,41,118 + light,140 + light);
-        k += 1;
-    }
-}
-
-fn Crown(x: int64) -> int64 {
-    let d = Abs(281 - x);
-    return d * d / 1200 - 29 + Noise(x + 72,34) / 8 + Noise(x,4) / 17;
-}
-
-fn Canopy(img: image.Image) {
-    var x: int64 = 0;
-    while (x < 640) {
-        let crown = Crown(x);
-        image.FillRectAlpha(img,x,0,1,crown + Noise(x,8) / 13,12,41,63,154);
-        x += 1;
-    }
-    x = 3;
-    while (x < 640) {
-        let crown = Crown(x);
-        if (crown > 0) {
-            Vine(img,x,crown + Seed(x + 15) % 71,x,Seed(x) % 14);
-        }
-        x += 11 + Seed(x + 4) % 14;
-    }
-    // Sparse tendrils reaching through the skylight.
-    Vine(img,171,51,31,8);
-    Vine(img,390,38,16,6);
-    Vine(img,413,19,42,5);
-    x = 0;
-    while (x < 640) {
-        image.FillRect(img,x,0,1,Crown(x),7,18,40);
-        x += 1;
-    }
-}
-
-fn Plankton(img: image.Image) {
+pub fn Motes(img: frame.Image, tick: int64, dx: int64, dy: int64) {
     var i: int64 = 0;
-    while (i < 310) {
-        let x = Seed(15 + i) % 640;
-        let y = Seed(44 + i * 17) % 360;
-        let glow = Seed(771 + i * 7) % 157;
-        image.Blend(img,x,y,162,248,253,glow);
-        if (glow > 140) {
-            var dy: int64 = -6;
-            while (dy <= 6) {
-                var dx: int64 = -6;
-                while (dx <= 6) {
-                    let a = 110 / (1 + dx * dx + dy * dy);
-                    image.Blend(img,x + dx,y + dy,106,241,247,a);
-                    dx += 1;
-                }
-                dy += 1;
-            }
-        }
+    while (i < 102) {
+        let k = i*i*41+647*i+83;
+        let layer = 3 + i%5;
+        let x = (1800+k*23+tick/6-dx*layer/6)%1440 - 80;
+        let y = 780-(k*71+tick*layer/10+1400-dy*layer/6)%900;
+        let pulse = (i*77+tick)%120-60;
+        let a = 75 + pulse*pulse/22;
+        if (i%4 == 0) { Light(img,x,y,6+i%7,0x9efefd,a/4); }
+        frame.Blend(img,x,y,217,255,255,a);
+        frame.Blend(img,x,y+1,157,243,255,a/2);
+        if (i%4 == 0) { frame.Blend(img,x+1,y,200,255,255,a*2/3); }
         i += 1;
     }
-}
-
-pub fn Paint(img: image.Image) {
-    Sky(img);
-    Arcade(img,54,36,93,114);
-    Arcade(img,110,63,51,195);
-    Finials(img);
-    Shafts(img);
-    Depths(img);
-    Canopy(img);
-    Plankton(img);
 }

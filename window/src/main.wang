@@ -35,7 +35,7 @@ fn CheckCadence(hz: int64) {
     var s = game.New();
     var frames: int64 = 0;
     var hash: int64 = 0;
-    while (!s.won && frames < hz * 6) {
+    while (!s.won && frames < (route.TickGoal * hz + 59) / 60) {
         let result = fixed.StepperAdvance(acc, fixed.DtFromFps(hz), tick);
         Assert(result.Ok && !result.Overflow);
         Assert(result.Alpha >= 0 && result.Alpha < fixed.AlphaScale());
@@ -47,8 +47,9 @@ fn CheckCadence(hz: int64) {
         }
         frames += 1;
     }
-    Assert(s.won && s.tick == 332 && hash == 2008721995);
-    Assert(frames == (332 * hz + 59) / 60);
+    Assert(s.won && s.tick == route.TickGoal && hash == route.TraceGoal);
+    Assert(game.Hash(s) == route.StateGoal);
+    Assert(frames == (route.TickGoal * hz + 59) / 60);
     Io.Println("syntheticHz={hz} frames={frames} trace={hash}");
 }
 
@@ -69,6 +70,7 @@ fn main() {
     let v = gui.window("Lantern Vault", 1280, 720);
     let keys = input.New(v);
     let view = art.New();
+    Assert(view.img.w == 1280 && view.img.h == 720);
     let monitor = screen.Open(v, view.img.w, view.img.h);
     let tick = fixed.DtFromFps(60);
     let stepper = fixed.StepperNew(tick, fixed.MaxSubsteps());
@@ -76,6 +78,7 @@ fn main() {
     view.Remember(state);
     var frames: int64 = 0;
     var changes: int64 = 0;
+    var trace: int64 = 0;
     let clock = new Clock { previous: gui.micros(), remainder: 0 };
 
     while (!v.close) {
@@ -93,9 +96,10 @@ fn main() {
             var batch: int64 = 1;
             if (smoke) { batch = 8; }
             while (batch > 0 && !state.won) {
-                if (state.tick >= 420) { Panic("Lantern Vault replay failed to light the beacon"); }
+                if (state.tick >= route.TickGoal) { Panic("Lantern Vault replay failed to light the beacon"); }
                 view.Remember(state);
                 state = route.Next(state);
+                trace = route.Trace(trace, state);
                 batch -= 1;
             }
         } else {
@@ -110,15 +114,15 @@ fn main() {
                     view.Remember(state);
                 } else {
                     view.Remember(state);
-                    state = game.Step(state, keys.dx, keys.dz, jump, attack);
+                    state = game.Step(state, keys.dx, jump, attack);
                 }
                 i += 1;
             }
             alpha = (step.Alpha as float64) / (fixed.AlphaScale() as float64);
         }
         art.Draw(view, state, alpha);
-        monitor.Draw(v, view.img.rgb);
-        if (smoke && (frames == 0 || state.won)) { changes += monitor.CheckFrame(v); }
+        monitor.Draw(v, view.img.rgba);
+        if (smoke && (frames == 0 || state.won)) { changes += monitor.CheckFrame(v, view.img.rgba); }
         gui.present(v);
         frames += 1;
         if (automatic && state.won) {
@@ -135,11 +139,11 @@ fn main() {
     monitor.Close(v);
     gui.shutdown(v);
     if (smoke) {
-        Assert(state.won && state.tick == 332 && state.deaths == 0);
-        Assert(game.Hash(state) == 832528891 && changes > 0);
+        Assert(state.won && state.tick == route.TickGoal && state.deaths == 0);
+        Assert(game.Hash(state) == route.StateGoal && trace == route.TraceGoal && changes > 0);
     }
     if (automatic) {
         let hash = game.Hash(state);
-        Io.Println("Lantern Vault frames={frames} ticks={state.tick} won={state.won} hash={hash} scanlineChanges={changes}");
+        Io.Println("Lantern Vault frames={frames} ticks={state.tick} won={state.won} hash={hash} trace={trace} scanlineChanges={changes}");
     }
 }
