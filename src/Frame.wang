@@ -1,0 +1,83 @@
+@Version("1")
+
+fn Byte(value: int64) -> int64 {
+    if (value < 0) { return 0; }
+    if (value > 255) { return 255; }
+    return value;
+}
+
+// Top-down, tightly packed RGB. Only the owner mutates the channel list.
+pub class Image {
+    w: int64;
+    h: int64;
+    rgb: List<int64>;
+
+    fn Write(x: int64, y: int64, r: int64, g: int64, b: int64, a: int64) {
+        if (a <= 0 || x < 0 || x >= self.w || y < 0 || y >= self.h) { return; }
+        let i = 3 * (self.w * y + x);
+        let red = i as int32;
+        let green = (i + 1) as int32;
+        let blue = (i + 2) as int32;
+        if (a >= 255) {
+            self.rgb.Set(red,Byte(r));
+            self.rgb.Set(green,Byte(g));
+            self.rgb.Set(blue,Byte(b));
+            return;
+        }
+        let keep = 255 - a;
+        self.rgb.Set(red,(Byte(r) * a + self.rgb.Get(red) * keep) / 255);
+        self.rgb.Set(green,(Byte(g) * a + self.rgb.Get(green) * keep) / 255);
+        self.rgb.Set(blue,(Byte(b) * a + self.rgb.Get(blue) * keep) / 255);
+    }
+
+    fn Restore(src: Image) {
+        Assert(self.w == src.w && self.h == src.h);
+        let count = self.rgb.Len();
+        var channel: int32 = 0;
+        while (channel < count) {
+            self.rgb.Set(channel,src.rgb.Get(channel));
+            channel += 1;
+        }
+    }
+}
+
+pub fn ImageNew(w: int64, h: int64) -> Image {
+    Assert(w > 0 && h > 0 && w <= 715827882 / h);
+    let data: List<int64> = List.New();
+    let count = w * h * 3;
+    while (data.Len() < count) { data.Push(0); }
+    return new Image { w:w, h:h, rgb:data };
+}
+
+pub fn Copy(dst: Image, src: Image) {
+    dst.Restore(src);
+}
+
+pub fn Plot(img: Image, x: int64, y: int64, r: int64, g: int64, b: int64) {
+    img.Write(x,y,r,g,b,255);
+}
+
+pub fn Blend(img: Image, x: int64, y: int64, r: int64, g: int64, b: int64, a: int64) {
+    img.Write(x,y,r,g,b,a);
+}
+
+pub fn FillRectAlpha(img: Image, x: int64, y: int64, w: int64, h: int64,
+                     r: int64, g: int64, b: int64, a: int64) {
+    var left = x;
+    var row = y;
+    if (left < 0) { left = 0; }
+    if (row < 0) { row = 0; }
+    while (row < y + h && row < img.h) {
+        var col = left;
+        while (col < x + w && col < img.w) {
+            img.Write(col,row,r,g,b,a);
+            col += 1;
+        }
+        row += 1;
+    }
+}
+
+pub fn FillRect(img: Image, x: int64, y: int64, w: int64, h: int64,
+                r: int64, g: int64, b: int64) {
+    FillRectAlpha(img,x,y,w,h,r,g,b,255);
+}

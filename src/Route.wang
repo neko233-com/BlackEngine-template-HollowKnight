@@ -1,0 +1,23 @@
+import "World.wang" as game;
+
+@Version("1")
+
+// A recorded sequence of button edges. Never teleport or write inventory.
+pub fn Next(s: game.State) -> game.State {
+    let t = s.tick;
+    if (t < 54) { return game.Step(s, 0, -1, t == 9, false); }
+    if (t < 108) { return game.Step(s, -1, 0, t == 63, false); }
+    if (t < 162) { return game.Step(s, 1, 0, t == 114, false); }
+    if (t < 216) { return game.Step(s, 0, 1, t == 168, false); }
+    return game.Step(s, 1, 0, t == 216 || t == 236 || t == 292, t == 266);
+}
+
+pub fn Until(tick: int64) -> game.State {
+    var s = game.New();
+    while (s.tick < tick && !s.won) { s = Next(s); }
+    return s;
+}
+
+pub fn Trace(h: int64, s: game.State) -> int64 {
+    return (h * 65537 + game.Hash(s)) % 2147483647;
+}

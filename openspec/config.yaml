@@ -1,0 +1,5 @@
+schema: spec-driven
+context: |
+  Lantern Vault is an independent BlackEngine Wang project. Simulation uses
+  60 Hz Q8 steps. The window and the offline proof share the same route.
+  Report GPU readback, synthetic cadence and manual input separately.

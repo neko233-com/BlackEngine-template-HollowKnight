@@ -1,0 +1,62 @@
+#requires -Version 7.7
+[CmdletBinding()]
+param(
+    [ValidateSet('play','replay','smoke','verify','shots')][string]$Mode = 'play',
+    [switch]$Prepare,
+    [ValidateRange(10,86400)][int]$Seconds = 600
+)
+$ErrorActionPreference = 'Stop'
+$engine = Join-Path $PSScriptRoot '../BlackEngine'
+. (Join-Path $engine 'scripts/guard.ps1')
+$wang = Get-Wang
+$oldHome = $env:WANG_HOME
+$extension = if ($IsWindows) { '.exe' } else { '' }
+Push-Location $PSScriptRoot
+try {
+    $plan = & (Join-Path $engine 'tools/project-graph.ps1') -Project $PSScriptRoot
+    & (Join-Path $engine 'tools/read-scene.ps1') $plan.MainScene | Out-Null
+    if ($Mode -eq 'verify') {
+        Invoke-BeProcess $wang @('check','src/main.wang') 60
+        Invoke-BeProcess $wang @('test','tests/World.test.wang') 90
+        Invoke-BeProcess $wang @('test','tests/World.test.wang','--native') 120
+    }
+    if ($Mode -in 'verify','shots') {
+        [void][IO.Directory]::CreateDirectory((Join-Path $PSScriptRoot 'build/shots'))
+        Invoke-BeProcess $wang @('build-bin','src/main.wang','--backend','native','--no-plugins','-o','build/bin') 180
+        Invoke-BeProcess (Join-Path $PSScriptRoot "build/bin/lantern-vault$extension") @() 90
+        return
+    }
+
+    . (Join-Path $engine 'tools/resolve-gui.ps1')
+    $window = Join-Path $PSScriptRoot 'window'
+    Set-Location $window
+    $localHome = Join-Path $window 'build/wang-home'
+    if ($Prepare -or (Test-Path (Join-Path $localHome '.verified'))) { $env:WANG_HOME = $localHome }
+    if ($Prepare) {
+        # Only update a disposable probe. Verify the resolved tag against the committed lock.
+        [void][IO.Directory]::CreateDirectory($localHome)
+        $lease = New-BeRunCache
+        try {
+            $probe = $lease.FullName
+            Copy-Item -LiteralPath 'wang.toml' -Destination $probe
+            [void][IO.Directory]::CreateDirectory((Join-Path $probe 'src'))
+            Set-Content -LiteralPath (Join-Path $probe 'src/main.wang') -Value 'fn main() {}'
+            Invoke-BeProcess $wang @('get','--update',$probe) 180
+            [void](Get-BeGuiRoot -Editor $window)
+            Set-Content -LiteralPath (Join-Path $localHome '.verified') -Value 'wang-gui v0.4.0'
+        } finally {
+            Close-BeRunCache $lease
+        }
+    } elseif (!(Test-Path (Join-Path $localHome '.verified')) -and !$env:WANG_HOME) {
+        Write-Verbose 'Using default Wang cache. Run with -Prepare if gui v0.4.0 is missing.'
+    }
+    [void](Get-BeGuiRoot -Editor $window)
+    Invoke-BeProcess $wang @('build-bin','src/main.wang','--backend','native','--no-plugins','-o','build/bin') 180
+    Set-Location $PSScriptRoot
+    $argv = @()
+    if ($Mode -ne 'play') { $argv = @("--$Mode"); $Seconds = [Math]::Min($Seconds, 90) }
+    Invoke-BeProcess (Join-Path $window "build/bin/hollowknight-window$extension") $argv $Seconds
+} finally {
+    $env:WANG_HOME = $oldHome
+    Pop-Location
+}

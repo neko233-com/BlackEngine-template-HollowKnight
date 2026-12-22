@@ -1,0 +1,10 @@
+{
+  "format": "blackengine.graph/1",
+  "default": "main",
+  "assets": {
+    "vault": {"scene":"main.scene"},
+    "mist": {"rgb":"89EADD"},
+    "stone": {"texture":"stone.texture.json"}
+  },
+  "packages": {"main":["vault","mist","stone"]}
+}

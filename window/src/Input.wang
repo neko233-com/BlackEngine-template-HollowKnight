@@ -1,0 +1,125 @@
+import os;
+import gui;
+import "MacKeyboard.wang" as focus;
+
+@Version("1")
+
+// The window event retains a short tap. Sampling bound keys also covers
+// chords and continuous motion when the host has no repeat event.
+class Key {
+    mac: int64;
+    vk: int64;
+    xcode: int64;
+    held: bool;
+    pressed: bool;
+}
+
+pub class Controls {
+    platform: string;
+    app: focus.Keyboard;
+    foreground: ptr;
+    query: ptr;
+    scratch: ptr;
+    keys: List<Key>;
+    active: bool;
+    dx: int64;
+    dz: int64;
+
+    fn Bind(v: gui.Ui, physical: int64, vk: int64, symbol: int64) {
+        var code: int64 = 0;
+        if (self.platform == "linux") {
+            code = Ptr.CallI32(Ptr.Resolve("libX11.so.6", "XKeysymToKeycode"), v.host.dc, symbol) % 256;
+        }
+        self.keys.Push(new Key { mac: physical, vk: vk, xcode: code, held: false, pressed: false });
+    }
+
+    fn Foreground(v: gui.Ui) -> bool {
+        if (v.close || v.width < 1 || v.height < 1) { return false; }
+        if (self.platform == "macos") { return self.app.Active(v.host.hwnd); }
+        if (self.platform == "windows") { return Ptr.CallPtr(self.foreground) == v.host.hwnd; }
+        // wang-gui v0.4.0 X11 stores the Window id at the start of Host.msg.
+        let p = self.scratch;
+        Ptr.CallI32(self.foreground, v.host.dc, p, Ptr.Add(p, 8));
+        if (Ptr.LoadI64(p) != Ptr.LoadI64(v.host.msg)) { return false; }
+        Ptr.CallI32(self.query, v.host.dc, p);
+        return true;
+    }
+
+    fn Held(k: Key) -> bool {
+        if (self.platform == "macos") { return self.app.Held(k.mac); }
+        if (self.platform == "windows") {
+            let state = Ptr.CallI32(self.query, k.vk);
+            return state < 0 || state % 65536 >= 32768;
+        }
+        if (k.xcode <= 0) { return false; }
+        var bits = Ptr.LoadU8(Ptr.Add(self.scratch, k.xcode / 8));
+        var shift = k.xcode % 8;
+        while (shift > 0) { bits = bits / 2; shift -= 1; }
+        return bits % 2 == 1;
+    }
+
+    pub fn Read(v: gui.Ui) {
+        let focused = self.Foreground(v);
+        var i: int32 = 0;
+        while (i < self.keys.Len()) {
+            let k = self.keys.Get(i);
+            let down = focused && (self.Held(k) || v.key == k.vk);
+            // Losing focus discards queued actions. The first sample after
+            // returning establishes a baseline, never a fresh jump.
+            if (!focused) { k.pressed = false; }
+            if (self.active && down && !k.held) { k.pressed = true; }
+            k.held = down;
+            i += 1;
+        }
+        self.active = focused;
+        let keys = self.keys;
+        self.dx = 0;
+        self.dz = 0;
+        if (keys.Get(0).held || keys.Get(1).held) { self.dx -= 1; }
+        if (keys.Get(2).held || keys.Get(3).held) { self.dx += 1; }
+        if (keys.Get(4).held || keys.Get(5).held) { self.dz -= 1; }
+        if (keys.Get(6).held || keys.Get(7).held) { self.dz += 1; }
+    }
+
+    fn Edge(index: int32) -> bool {
+        let key = self.keys.Get(index);
+        let pressed = key.pressed;
+        key.pressed = false;
+        return pressed;
+    }
+
+    pub fn Jump() -> bool { return self.Edge(8); }
+    pub fn Attack() -> bool { return self.Edge(9); }
+    pub fn Restart() -> bool { return self.Edge(10); }
+    pub fn Quit() -> bool { return self.Edge(11); }
+
+    pub fn Close() {
+        if (!Ptr.IsNull(self.scratch)) { Ptr.Free(self.scratch); }
+    }
+}
+
+pub fn New(v: gui.Ui) -> Controls {
+    let c = new Controls { platform: os.platform(), app: focus.New(), foreground: Ptr.Null(),
+        query: Ptr.Null(), scratch: Ptr.Null(), keys: List.New(), active: false, dx: 0, dz: 0 };
+    if (c.platform == "windows") {
+        c.foreground = Ptr.Resolve("user32.dll", "GetForegroundWindow");
+        c.query = Ptr.Resolve("user32.dll", "GetKeyState");
+    } else if (c.platform == "linux") {
+        c.foreground = Ptr.Resolve("libX11.so.6", "XGetInputFocus");
+        c.query = Ptr.Resolve("libX11.so.6", "XQueryKeymap");
+        c.scratch = Ptr.Alloc(32);
+        Assert(!Ptr.IsNull(c.scratch));
+    } else if (c.platform != "macos") {
+        Panic("platform: no Lantern Vault keyboard backend for " + c.platform);
+    }
+    if (c.platform != "macos") { Assert(!Ptr.IsNull(c.foreground) && !Ptr.IsNull(c.query)); }
+    c.Bind(v, 0, 65, 97);   c.Bind(v, 123, 37, 0xff51); // A / left
+    c.Bind(v, 2, 68, 100);  c.Bind(v, 124, 39, 0xff53); // D / right
+    c.Bind(v, 13, 87, 119); c.Bind(v, 126, 38, 0xff52); // W / up
+    c.Bind(v, 1, 83, 115);  c.Bind(v, 125, 40, 0xff54); // S / down
+    c.Bind(v, 49, 32, 32);  // Space
+    c.Bind(v, 38, 74, 106); // J
+    c.Bind(v, 15, 82, 114); // R
+    c.Bind(v, 53, 27, 0xff1b);
+    return c;
+}

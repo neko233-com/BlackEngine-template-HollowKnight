@@ -1,0 +1,211 @@
+import "Frame.wang" as frame;
+import "Stone.wang" as ink;
+import "Map.wang" as level;
+import "World.wang" as game;
+import "Hollow.wang" as hollow;
+import "Hud.wang" as hud;
+
+@Version("1")
+
+pub class View {
+    img: frame.Image;
+    plate: frame.Image;
+    previous: game.State;
+
+    pub fn Remember(s: game.State) {
+        self.previous.x = s.x;
+        self.previous.y = s.y;
+        self.previous.z = s.z;
+        self.previous.enemyZ = s.enemyZ;
+        self.previous.deaths = s.deaths;
+    }
+}
+
+pub fn New() -> View {
+    let plate = frame.ImageNew(640,360);
+    hollow.Paint(plate);
+    ink.Paint(plate);
+    return new View { img:frame.ImageNew(640,360), plate:plate, previous:game.New() };
+}
+
+fn Wing(img: frame.Image, x: int64, y: int64, size: int64) {
+    var side: int64 = -1;
+    while (side <= 1) {
+        var i: int64 = 0;
+        while (i < 3) {
+            let l = size-i*3;
+            var j: int64 = 0;
+            while (j < l) {
+                let px = x+side*(3+j);
+                let py = y+i*3-j*j/(l+2);
+                ink.Box(img,px,py,1,3,0x39d6ca);
+                ink.Box(img,px,py,1,1,0xedffdd);
+                j += 1;
+            }
+            i += 1;
+        }
+        side += 2;
+    }
+}
+
+fn Shrine(img: frame.Image, s: game.State, wave: int64) {
+    let p = level.At(2);
+    let x = ink.X(p.x,p.z);
+    let y = ink.Y(p.x,p.y,p.z);
+    ink.Ring(img,x,y,17,8,0x83ffdb,false);
+    if (!s.wing) {
+        let cy = y - 25 + wave/5;
+        ink.Mist(img,x,cy,39,0x29ffd2,131);
+        ink.Ring(img,x,cy,21,21,0x4fbcbb,false);
+        Wing(img,x,cy,13);
+        ink.Gem(img,x,cy,5,10,0x19607d);
+        ink.Gem(img,x,cy,3,8,0xf3ffce);
+        ink.Gem(img,x,cy,1,4,0x64f9ef);
+        ink.Gem(img,x,cy-21,2,4,0xffefae);
+    }
+}
+
+fn Beacon(img: frame.Image, s: game.State, wave: int64) {
+    let p = level.At(4);
+    let x = ink.X(p.x,p.z);
+    let y = ink.Y(p.x,p.y,p.z);
+    var light: int64 = 0xc09780;
+    if (s.defeated) { light = 0xffcf68; }
+    if (s.won) {
+        var i: int64 = -18;
+        while (i <= 18) {
+            frame.FillRectAlpha(img,x+i,0,1,y,255,235,142,150-ink.Abs(i)*8);
+            i += 1;
+        }
+    }
+    var side: int64 = -1;
+    while (side <= 1) {
+        let px = x+side*22;
+        let py = y+side*3;
+        ink.Box(img,px-7,py-5,15,7,0x0a182e);
+        ink.Box(img,px-5,py-46,11,42,0x16263d);
+        ink.Box(img,px-4,py-45,4,40,0x395571);
+        ink.Box(img,px+2,py-41,1,33,light);
+        ink.Gem(img,px,py-48,9,15,0x0c1d39);
+        ink.Gem(img,px,py-48,5,11,light);
+        ink.Gem(img,px,py-48,3,7,0x2a3551);
+        ink.Box(img,px-7,py-7,15,2,light);
+        side += 2;
+    }
+    ink.Ring(img,x,y-37,22,23,light,false);
+    let cy = y-37+wave/7;
+    if (s.defeated) { ink.Mist(img,x,cy,44,0xffb33f,130); }
+    if (s.won) { ink.Mist(img,x,cy,61,0xffd44a,180); }
+    ink.Gem(img,x,cy,11,18,0x212036);
+    ink.Gem(img,x,cy,9,16,light);
+    ink.Gem(img,x,cy,6,12,0x57314b);
+    if (s.defeated) { ink.Gem(img,x,cy,5,10,0xfffee2); }
+    else {
+        ink.Ring(img,x,cy-3,3,4,light,false);
+        ink.Box(img,x-4,cy-1,9,6,light);
+        ink.Box(img,x,cy,1,3,0x392339);
+    }
+}
+
+fn Warden(img: frame.Image, z: int64, wave: int64) {
+    let p = level.At(3);
+    let x = ink.X(p.x,z);
+    let y = ink.Y(p.x,p.y,z);
+    let cy = y-21+wave/7;
+    ink.Ring(img,x,y,15,6,0x20374c,true);
+    ink.Mist(img,x,cy,32,0xfa385b,100);
+    var side: int64 = -1;
+    while (side <= 1) {
+        let arm = x+side*15;
+        ink.Gem(img,arm,cy-3,6,13,0x27142f);
+        ink.Gem(img,arm,cy-5,4,9,0xdd465f);
+        ink.Gem(img,arm,cy-8,2,6,0xffb18c);
+        ink.Gem(img,x+side*9,cy+9,4,8,0x300f2d);
+        side += 2;
+    }
+    ink.Gem(img,x,cy,16,20,0x200f2d);
+    ink.Gem(img,x,cy-4,13,14,0x973456);
+    ink.Gem(img,x,cy-8,8,9,0xeb5065);
+    ink.Gem(img,x,cy+1,13,8,0x210e2c);
+    ink.Gem(img,x,cy+1,9,5,0xff523c);
+    ink.Gem(img,x,cy+1,5,3,0xffefae);
+    ink.Box(img,x-1,cy-2,2,7,0x420e32);
+}
+
+fn Courier(img: frame.Image, x: int64, y: int64, s: game.State, moving: bool) {
+    let f = s.face;
+    var bob: int64 = 0;
+    if (moving && s.ground >= 0) { bob = s.tick/5%2*2; }
+    if (s.wing && s.ground < 0 && s.spent) {
+        ink.Mist(img,x,y-13,26,0x56ffcd,118);
+        Wing(img,x,y-13,17);
+    }
+    // The courier carries a glass lantern and wears a saffron travel hood.
+    ink.Box(img,x-6,y-5,4,5-bob,0x13152a);
+    ink.Box(img,x+2,y-5,4,3+bob,0x13152a);
+    let cy = y-15-bob;
+    ink.Gem(img,x,cy+5,11,7,0x121932);
+    ink.Gem(img,x,cy+4,8,6,0x21758b);
+    ink.Box(img,x-2,cy+3,4,6,0x61d6c5);
+    var i: int64 = 0;
+    while (i < 17) {
+        let dy = (s.tick/4+i/3)%8;
+        ink.Box(img,x-f*(6+i),cy+2-ink.Abs(dy-4)-i/5,1,4-i/6,0xf55648);
+        i += 1;
+    }
+    ink.Ring(img,x,cy-6,10,10,0x1b1129,true);
+    ink.Ring(img,x,cy-6,9,9,0xd77233,true);
+    ink.Ring(img,x,cy-7,8,8,0xffc551,true);
+    ink.Ring(img,x+f*2,cy-5,7,6,0x322237,true);
+    ink.Box(img,x+f*5,cy-7,2,4,0xfffbe5);
+    ink.Box(img,x-f,cy-7,2,4,0xfffbe5);
+    ink.Gem(img,x-f*4,cy-12,4,2,0xfff6b8);
+    ink.Box(img,x-7,cy+1,14,3,0xfa5b39);
+    ink.Box(img,x-5,cy+1,9,1,0xffb24f);
+    let lx = x+f*11;
+    ink.Box(img,lx-3,cy+2,7,9,0x39243a);
+    ink.Mist(img,lx,cy+6,15,0xff9c22,130);
+    ink.Box(img,lx-2,cy+4,5,5,0xffec7e);
+    ink.Box(img,lx-1,cy+4,2,4,0xffffdd);
+    if (s.slash > 0) {
+        ink.Ring(img,x,cy+5,43,20,0xfde396,false);
+        ink.Ring(img,x,cy+5,41,19,0xf9ffe5,false);
+        ink.Gem(img,x+f*43,cy+5,5,10,0xffffff);
+    }
+}
+
+fn Lerp(a: int64, b: int64, alpha: float64) -> int64 {
+    let d = b-a;
+    let delta = (d as float64)*alpha;
+    return a + (delta as int64);
+}
+
+pub fn Draw(v: View, s: game.State, alpha: float64) {
+    let img = v.img;
+    frame.Copy(img,v.plate);
+    let wave = ink.Abs(s.tick%80-40)-20;
+    Shrine(img,s,wave);
+    Beacon(img,s,wave);
+    var t = alpha;
+    if (v.previous.deaths != s.deaths || s.won) { t = 1.0; }
+    let x = Lerp(v.previous.x,s.x,t);
+    let z = Lerp(v.previous.z,s.z,t);
+    let y = Lerp(v.previous.y,s.y,t);
+    let ez = Lerp(v.previous.enemyZ,s.enemyZ,t);
+    let px = ink.X(x,z);
+    let py = ink.Y(x,y,z);
+    var i: int64 = 0;
+    while (i < level.Count()) {
+        let p = level.At(i);
+        if (ink.Abs(p.x-x) <= p.hx && ink.Abs(p.z-z) <= p.hz && y >= p.y) {
+            let sy = ink.Y(x,p.y,z);
+            ink.Ring(img,px,sy,10,4,0x162339,true);
+            if (s.ground < 0) { ink.Ring(img,px,sy,11,5,0xffda85,false); }
+        }
+        i += 1;
+    }
+    if (!s.defeated && ez <= z) { Warden(img,ez,wave); }
+    Courier(img,px,py,s,v.previous.x != s.x || v.previous.z != s.z);
+    if (!s.defeated && ez > z) { Warden(img,ez,wave); }
+    hud.Draw(img,s);
+}

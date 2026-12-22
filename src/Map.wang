@@ -1,0 +1,18 @@
+@Version("1")
+
+// Q8 world units. Each ledge is a one-way top at y.
+pub class Platform {
+    x: int64; y: int64; z: int64;
+    hx: int64; hz: int64;
+}
+
+pub fn Count() -> int64 { return 5; }
+
+pub fn At(id: int64) -> Platform {
+    if (id == 0) { return new Platform { x: 0, y: 0, z: 0, hx: 768, hz: 512 }; }
+    if (id == 1) { return new Platform { x: 0, y: 128, z: -1280, hx: 512, hz: 384 }; }
+    if (id == 2) { return new Platform { x: -1280, y: 256, z: -1280, hx: 384, hz: 384 }; }
+    if (id == 3) { return new Platform { x: 1536, y: 640, z: 0, hx: 512, hz: 512 }; }
+    Assert(id == 4);
+    return new Platform { x: 2816, y: 640, z: 0, hx: 512, hz: 384 };
+}

@@ -1,0 +1,145 @@
+import gui;
+import os;
+import "Input.wang" as input;
+import "Screen.wang" as screen;
+import "../../src/World.wang" as game;
+import "../../src/Render.wang" as art;
+import "../../src/Route.wang" as route;
+import "../../src/Proof.wang" as proof;
+import "../../../BlackEngine/src/render/FixedTick.wang" as fixed;
+
+@Version("1")
+
+// Convert the elapsed microseconds to the engine timer's integer units.
+// Preserve the remainder across frames. No wall clock enters game.Step.
+class Clock {
+    previous: int64;
+    remainder: int64;
+
+    fn Sample(active: bool) -> int64 {
+        let now = gui.micros();
+        let us = now - self.previous;
+        self.previous = now;
+        if (!active || us <= 0) { return 0; }
+        let fraction = (us % 1000) * fixed.MsScale() + self.remainder;
+        self.remainder = fraction % 1000;
+        return (us / 1000) * fixed.MsScale() + fraction / 1000;
+    }
+}
+
+// Feed virtual render intervals to the same accumulator used by live input.
+// The cadence may change the number of presentations, never the button tape.
+fn CheckCadence(hz: int64) {
+    let tick = fixed.DtFromFps(60);
+    let acc = fixed.StepperNew(tick, fixed.MaxSubsteps());
+    var s = game.New();
+    var frames: int64 = 0;
+    var hash: int64 = 0;
+    while (!s.won && frames < hz * 6) {
+        let result = fixed.StepperAdvance(acc, fixed.DtFromFps(hz), tick);
+        Assert(result.Ok && !result.Overflow);
+        Assert(result.Alpha >= 0 && result.Alpha < fixed.AlphaScale());
+        var i: int64 = 0;
+        while (i < result.Steps && !s.won) {
+            s = route.Next(s);
+            hash = route.Trace(hash,s);
+            i += 1;
+        }
+        frames += 1;
+    }
+    Assert(s.won && s.tick == 332 && hash == 2008721995);
+    Assert(frames == (332 * hz + 59) / 60);
+    Io.Println("syntheticHz={hz} frames={frames} trace={hash}");
+}
+
+fn main() {
+    proof.CheckScene();
+    let args = Os.Args();
+    let smoke = args.Len() == 1 && args.Get(0) == "--smoke";
+    let replay = args.Len() == 1 && args.Get(0) == "--replay";
+    if (args.Len() > 0 && !smoke && !replay) { Panic("Expected --smoke, --replay or no arguments"); }
+    if (smoke) {
+        CheckCadence(30);
+        CheckCadence(60);
+        CheckCadence(120);
+        CheckCadence(144);
+        CheckCadence(240);
+    }
+    let automatic = smoke || replay;
+    let v = gui.window("Lantern Vault", 1280, 720);
+    let keys = input.New(v);
+    let view = art.New();
+    let monitor = screen.Open(v, view.img.w, view.img.h);
+    let tick = fixed.DtFromFps(60);
+    let stepper = fixed.StepperNew(tick, fixed.MaxSubsteps());
+    var state = game.New();
+    view.Remember(state);
+    var frames: int64 = 0;
+    var changes: int64 = 0;
+    let clock = new Clock { previous: gui.micros(), remainder: 0 };
+
+    while (!v.close) {
+        gui.poll(v);
+        if (v.close || v.key == 27) { break; }
+        let wasActive = keys.active;
+        if (!automatic) { keys.Read(v); }
+        if (keys.Quit()) { break; }
+        let elapsed = clock.Sample(keys.active && wasActive);
+        if (v.width < 2 || v.height < 2) { Time.SleepMs(15); continue; }
+
+        var alpha = 1.0;
+        if (automatic) {
+            // Draw every tick for the demonstration and a subset for smoke.
+            var batch: int64 = 1;
+            if (smoke) { batch = 8; }
+            while (batch > 0 && !state.won) {
+                if (state.tick >= 420) { Panic("Lantern Vault replay failed to light the beacon"); }
+                view.Remember(state);
+                state = route.Next(state);
+                batch -= 1;
+            }
+        } else {
+            let step = fixed.StepperAdvance(stepper, elapsed, tick);
+            Assert(step.Ok);
+            var i: int64 = 0;
+            while (i < step.Steps) {
+                let jump = keys.Jump();
+                let attack = keys.Attack();
+                if (keys.Restart()) {
+                    state = game.New();
+                    view.Remember(state);
+                } else {
+                    view.Remember(state);
+                    state = game.Step(state, keys.dx, keys.dz, jump, attack);
+                }
+                i += 1;
+            }
+            alpha = (step.Alpha as float64) / (fixed.AlphaScale() as float64);
+        }
+        art.Draw(view, state, alpha);
+        monitor.Draw(v, view.img.rgb);
+        if (smoke && (frames == 0 || state.won)) { changes += monitor.CheckFrame(v); }
+        gui.present(v);
+        frames += 1;
+        if (automatic && state.won) {
+            if (replay) { Time.SleepMs(1000); }
+            break;
+        }
+        if (replay) {
+            let spare = (16667 - (gui.micros() - clock.previous)) / 1000;
+            if (spare > 0) { Time.SleepMs(spare as int32); }
+        } else if (!automatic && !keys.active) { Time.SleepMs(30); }
+    }
+
+    keys.Close();
+    monitor.Close(v);
+    gui.shutdown(v);
+    if (smoke) {
+        Assert(state.won && state.tick == 332 && state.deaths == 0);
+        Assert(game.Hash(state) == 832528891 && changes > 0);
+    }
+    if (automatic) {
+        let hash = game.Hash(state);
+        Io.Println("Lantern Vault frames={frames} ticks={state.tick} won={state.won} hash={hash} scanlineChanges={changes}");
+    }
+}

@@ -1,0 +1,157 @@
+import "Map.wang" as level;
+
+@Version("1")
+
+// One tick is 1/60 s. Positions and displacements are Q8, with +Y up.
+pub class State {
+    tick: int64;
+    x: int64; y: int64; z: int64;
+    vy: int64; ground: int64; face: int64;
+    wing: bool; spent: bool;
+    enemyZ: int64; slash: int64;
+    defeated: bool; won: bool; deaths: int64;
+
+    fn Respawn() {
+        let home = level.At(0);
+        self.x = home.x;
+        self.y = home.y;
+        self.z = home.z;
+        self.vy = 0;
+        self.ground = 0;
+        self.spent = false;
+        self.slash = 0;
+        self.deaths += 1;
+    }
+
+    fn Move(dx: int64, dz: int64, jump: bool) {
+        var speed: int64 = 24;
+        if (dx != 0 && dz != 0) { speed = 17; }
+        if (dx != 0) { self.face = dx; }
+        self.x += dx * speed;
+        self.z += dz * speed;
+
+        // First displacement 39, then 37, ... . Each impulse rises 400 in 20 ticks.
+        if (jump && (self.ground >= 0 || (self.wing && !self.spent))) {
+            self.spent = self.ground < 0;
+            self.vy = 39;
+        } else if (self.ground >= 0) {
+            self.vy = -1;
+        } else {
+            self.vy -= 2;
+        }
+        let top = self.y;
+        self.y += self.vy;
+        self.ground = -1;
+        if (self.vy > 0) { return; }
+
+        // One-way tops. Pick the highest plane crossed under the feet, with
+        // earlier platform ids winning ties. Both horizontal axes must overlap.
+        var id: int64 = 0;
+        while (id < level.Count()) {
+            let p = level.At(id);
+            if (top >= p.y && self.y <= p.y && (self.ground < 0 || self.y < p.y) &&
+                self.x >= p.x - p.hx && self.x <= p.x + p.hx &&
+                self.z >= p.z - p.hz && self.z <= p.z + p.hz) {
+                self.y = p.y;
+                self.ground = id;
+                self.vy = 0;
+                self.spent = false;
+            }
+            id += 1;
+        }
+    }
+
+    fn Interact() {
+        if (self.y < -768) {
+            self.Respawn();
+            return;
+        }
+        if (self.ground == 2 || self.ground == 4) {
+            let p = level.At(self.ground);
+            if (Within(self.x - p.x, self.z - p.z, BeaconRadius)) {
+                if (self.ground == 2) { self.wing = true; }
+                if (self.ground == 4 && self.wing && self.defeated) { self.won = true; }
+            }
+        }
+        if (self.defeated) { return; }
+        let ridge = level.At(3);
+        let dx = self.x - ridge.x;
+        let dy = self.y - ridge.y;
+        let dz = self.z - self.enemyZ;
+        // A landed strike takes priority over contact on the same tick.
+        if (self.wing && self.slash > 0 && dy >= -256 && dy <= 256 && Within(dx, dz, SlashRadius)) {
+            self.defeated = true;
+        } else if (dy >= -192 && dy <= 192 && Within(dx, dz, TouchRadius)) {
+            self.Respawn();
+        }
+    }
+}
+
+pub let SlashRadius: int64 = 432;
+pub let SlashTicks: int64 = 10;
+let TouchRadius: int64 = 154;
+let BeaconRadius: int64 = 224;
+
+fn Patrol(tick: int64) -> int64 {
+    var phase = tick % 192;
+    if (phase > 96) { phase = 192 - phase; }
+    return level.At(3).z + phase * 6 - 288;
+}
+
+pub fn New() -> State {
+    let home = level.At(0);
+    return new State {
+        tick: 0, x: home.x, y: home.y, z: home.z,
+        vy: 0, ground: 0, face: 1, wing: false, spent: false,
+        enemyZ: Patrol(0), slash: 0, defeated: false, won: false, deaths: 0
+    };
+}
+
+fn Snapshot(s: State) -> State {
+    return new State {
+        tick: s.tick, x: s.x, y: s.y, z: s.z,
+        vy: s.vy, ground: s.ground, face: s.face, wing: s.wing, spent: s.spent,
+        enemyZ: s.enemyZ, slash: s.slash, defeated: s.defeated, won: s.won, deaths: s.deaths
+    };
+}
+
+fn Within(dx: int64, dz: int64, radius: int64) -> bool {
+    return dx * dx + dz * dz <= radius * radius;
+}
+
+// dx/dz are -1, 0 or +1. Jump and attack are press edges, never held levels.
+pub fn Step(s: State, dx: int64, dz: int64, jump: bool, attack: bool) -> State {
+    let n = Snapshot(s);
+    if (s.won) { return n; }
+    n.tick += 1;
+    if (!n.defeated) { n.enemyZ = Patrol(n.tick); }
+    if (n.slash > 0) { n.slash -= 1; }
+    if (attack && n.slash == 0) { n.slash = SlashTicks; }
+    n.Move(dx, dz, jump);
+    n.Interact();
+    return n;
+}
+
+fn Mix(h: int64, v: int64) -> int64 {
+    let residue = v % 2147483647;
+    return (h * 1000003 + residue + 2147483647) % 2147483647;
+}
+
+pub fn Hash(s: State) -> int64 {
+    var flags: int64 = 0;
+    if (s.wing) { flags += 1; }
+    if (s.spent) { flags += 2; }
+    if (s.defeated) { flags += 4; }
+    if (s.won) { flags += 8; }
+    var h = Mix(7, s.tick);
+    h = Mix(h, s.x);
+    h = Mix(h, s.y);
+    h = Mix(h, s.z);
+    h = Mix(h, s.vy);
+    h = Mix(h, s.ground);
+    h = Mix(h, s.face);
+    h = Mix(h, s.enemyZ);
+    h = Mix(h, s.slash);
+    h = Mix(h, s.deaths);
+    return Mix(h, flags);
+}

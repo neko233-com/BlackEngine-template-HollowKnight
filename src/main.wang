@@ -1,0 +1,58 @@
+import "Proof.wang" as proof;
+import "Render.wang" as art;
+import "Route.wang" as route;
+import "World.wang" as game;
+
+@Version("1")
+
+fn Shot(v: art.View, s: game.State, name: string) -> int64 {
+    let path = "build/shots/{name}.png";
+    let state = game.Hash(s);
+    art.Draw(v, s, 1.0);
+    let hash = proof.Save(v.img, path);
+    art.Draw(v, s, 1.0);
+    proof.CheckRepeat(v.img, path, hash);
+    Assert(game.Hash(s) == state);
+    return hash;
+}
+
+fn main() {
+    proof.CheckScene();
+    let view = art.New();
+    var s = game.New();
+    let start = Shot(view, s, "Start");
+    var wing: int64 = 0;
+    var leap: int64 = 0;
+    var strike: int64 = 0;
+    var trace: int64 = 0;
+    var t: int64 = 0;
+    while (t < 332) {
+        view.Remember(s);
+        s = route.Next(s);
+        t += 1;
+        Assert(s.tick == t && s.deaths == 0);
+        trace = route.Trace(trace, s);
+        if (t == 54) { Assert(s.ground == 1 && !s.wing); }
+        if (t == 108) {
+            Assert(s.ground == 2 && s.wing);
+            wing = Shot(view, s, "Wing");
+        }
+        if (t == 162) { Assert(s.ground == 1 && s.wing); }
+        if (t == 216) { Assert(s.ground == 0 && s.x == 0 && s.z == 0 && s.wing); }
+        if (t == 256) {
+            Assert(s.y == 800 && s.spent && s.ground == -1);
+            leap = Shot(view, s, "Leap");
+        }
+        if (t == 269) {
+            Assert(s.ground == 3 && s.defeated && s.slash > 0 && !s.spent);
+            strike = Shot(view, s, "Strike");
+        }
+    }
+    let state = game.Hash(s);
+    Assert(s.won && s.ground == 4 && state == 832528891 && trace == 2008721995);
+    let beacon = Shot(view, s, "Beacon");
+    Assert(leap != start && leap != wing && leap != strike && leap != beacon);
+    Assert(start != wing && start != strike && start != beacon &&
+           wing != strike && wing != beacon && strike != beacon);
+    Io.Println("tick={t} deaths={s.deaths} won={s.won} trace={trace} state={state} rgbaCRC32 Start={start} Wing={wing} Leap={leap} Strike={strike} Beacon={beacon}");
+}

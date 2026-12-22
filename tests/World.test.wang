@@ -1,0 +1,108 @@
+import "../src/World.wang" as game;
+import "../src/Route.wang" as route;
+
+@Version("1")
+
+@Test
+fn TraverseWithoutStateEdits() {
+    var s = game.New();
+    var h: int64 = 0;
+    var i: int64 = 0;
+    while (i < 332) {
+        s = route.Next(s);
+        i += 1;
+        Assert(s.tick == i && s.deaths == 0);
+        if (i == 54) { Assert(s.ground == 1 && !s.wing); }
+        if (i == 108) { Assert(s.ground == 2 && s.wing); }
+        if (i == 216) { Assert(s.ground == 0 && s.x == 0 && s.z == 0 && s.wing); }
+        if (i == 256) { Assert(s.y == 800 && s.spent); }
+        if (i == 269) { Assert(s.ground == 3 && s.defeated && !s.spent); }
+        h = route.Trace(h, s);
+    }
+    Assert(s.won && s.ground == 4 && game.Hash(s) == 832528891);
+    Assert(h == 2008721995 && game.Hash(route.Next(s)) == game.Hash(s));
+}
+
+@Test
+fn HighLedgeRequiresWing() {
+    let home = game.New();
+    var s = home;
+    var i: int64 = 0;
+    while (i < 60) {
+        s = game.Step(s, 1, 0, i == 0 || i == 20, false);
+        Assert(s.y <= 400 && !s.spent && s.ground != 3);
+        i += 1;
+    }
+    Assert(s.deaths == 1 && !s.wing && home.tick == 0);
+}
+
+@Test
+fn NoTripleJumpAndNoMidairPickup() {
+    let s = route.Until(98);
+    Assert(!s.wing && s.ground == -1);
+    let air = route.Until(256);
+    let skip = game.Step(air, 1, 0, false, false);
+    let third = game.Step(air, 1, 0, true, false);
+    Assert(game.Hash(skip) == game.Hash(third) && third.y < air.y);
+}
+
+@Test
+fn DepthBoundaryAndRespawn() {
+    var s = game.New();
+    s.z = 512;
+    let edge = game.Step(s, 0, 0, false, false);
+    Assert(edge.ground == 0);
+    let outside = game.Step(edge, 0, 1, false, false);
+    Assert(outside.ground == -1 && outside.y < 0);
+    s = route.Until(108);
+    var i: int64 = 0;
+    while (s.deaths == 0 && i < 60) {
+        s = game.Step(s, -1, 0, false, false);
+        i += 1;
+    }
+    Assert(s.deaths == 1 && s.wing && s.ground == 0 && !s.spent);
+}
+
+@Test
+fn ContactPriorityAndSealedBeacon() {
+    let s = route.Until(216);
+    s.ground = 3;
+    s.x = 1536;
+    s.y = 640;
+    s.z = s.enemyZ;
+    let hit = game.Step(s, 0, 0, false, false);
+    let slash = game.Step(s, 0, 0, false, true);
+    Assert(hit.deaths == 1 && hit.wing && !hit.defeated);
+    Assert(slash.deaths == 0 && slash.defeated);
+    s.ground = 4;
+    s.x = 2816;
+    s.z = 0;
+    Assert(!game.Step(s, 0, 0, false, false).won);
+}
+
+@Test
+fn SlashNeedsVerticalAndDepthOverlap() {
+    let s = route.Until(216);
+    s.ground = -1;
+    s.x = 1536;
+    s.z = s.enemyZ;
+    s.y = 940;
+    let high = game.Step(s, 0, 0, false, true);
+    Assert(!high.defeated && high.slash > 0);
+    s.y = 640;
+    s.z = s.enemyZ + 460;
+    Assert(!game.Step(s, 0, 0, false, true).defeated);
+}
+
+@Test
+fn FallAfterCombatKeepsTheGateOpen() {
+    var s = route.Until(270);
+    var i: int64 = 0;
+    while (s.deaths == 0 && i < 65) {
+        s = game.Step(s, 0, 1, false, false);
+        i += 1;
+    }
+    Assert(s.deaths == 1 && s.ground == 0 && s.wing && s.defeated);
+    let fresh = game.New();
+    Assert(!fresh.wing && !fresh.defeated && fresh.deaths == 0);
+}
