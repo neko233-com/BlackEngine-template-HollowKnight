@@ -1,3 +1,4 @@
+import "../../src/Logger.wang" as Logger;
 // Optional desktop playback. No device access until Open(true). The simulation
 // never receives audio timing, device state or callbacks.
 import os;
@@ -150,7 +151,7 @@ pub class Bank {
         if (!self.ready || self.muted || id < 0 || id >= Count) { return; }
         if (self.Pending() >= Count) {
             self.Mute(true);
-            Io.Println("Lantern Vault muted. Audio output queue stalled.");
+            Logger.Warn("Lantern Vault muted. Audio output queue stalled.");
             return;
         }
         self.Submit(self.clips.Get(id as int32), self.play);
@@ -238,13 +239,13 @@ pub fn Open(enabled: bool) -> Bank {
         enqueue:nil, count:nil, cancel:nil, release:nil, push:nil, pop:nil };
     if (!enabled) { return bank; }
     if (os.platform() != "macos") {
-        Io.Println("Lantern Vault audio unavailable on this platform. macOS AppKit required.");
+        Logger.Warn("Lantern Vault audio unavailable on this platform. macOS AppKit required.");
         return bank;
     }
     bank.Prepare();
     if (!bank.ready) {
         bank.Close();
-        Io.Println("Lantern Vault audio unavailable. Check macOS NSSound support.");
+        Logger.Warn("Lantern Vault audio unavailable. Check macOS NSSound support.");
     }
     return bank;
 }

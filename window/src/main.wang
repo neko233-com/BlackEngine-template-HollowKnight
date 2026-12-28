@@ -1,3 +1,4 @@
+import "../../src/Logger.wang" as Logger;
 import gui;
 import os;
 import "Input.wang" as input;
@@ -54,7 +55,7 @@ fn CheckCadence(hz: int64) {
     Assert(s.won && s.tick == route.TickGoal && hash == route.TraceGoal);
     Assert(game.Hash(s) == route.StateGoal);
     Assert(frames == (route.TickGoal * hz + 59) / 60);
-    Io.Println("syntheticHz={hz} frames={frames} trace={hash}");
+    Logger.Info("syntheticHz={hz} frames={frames} trace={hash}");
 }
 
 fn Cue(bank: sound.Bank, before: game.State, after: game.State) {
@@ -172,7 +173,7 @@ fn main() {
             Assert(state.tick == route.TickGoal && state.deaths == 0);
             let hash = game.Hash(state);
             Assert(hash == route.StateGoal && trace == route.TraceGoal);
-            Io.Println("Lantern Vault frames={frames} ticks={state.tick} won={state.won} hash={hash} trace={trace} scanlineChanges={changes}");
+            Logger.Info("Lantern Vault frames={frames} ticks={state.tick} won={state.won} hash={hash} trace={trace} scanlineChanges={changes}");
             if (replay) { Time.SleepMs(1000); }
             break;
         }

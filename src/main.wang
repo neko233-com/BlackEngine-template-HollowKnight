@@ -1,3 +1,4 @@
+import "Logger.wang" as Logger;
 import "Proof.wang" as proof;
 import "Render.wang" as art;
 import "Route.wang" as route;
@@ -54,5 +55,5 @@ fn main() {
     Assert(leap != start && leap != wing && leap != strike && leap != beacon);
     Assert(start != wing && start != strike && start != beacon &&
            wing != strike && wing != beacon && strike != beacon);
-    Io.Println("tick={t} deaths={s.deaths} won={s.won} trace={trace} state={state} rgbaCRC32 Start={start} Wing={wing} Leap={leap} Strike={strike} Beacon={beacon}");
+    Logger.Info("tick={t} deaths={s.deaths} won={s.won} trace={trace} state={state} rgbaCRC32 Start={start} Wing={wing} Leap={leap} Strike={strike} Beacon={beacon}");
 }
