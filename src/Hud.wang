@@ -17,13 +17,13 @@ pub class Skin {
 }
 
 fn Tile(name: string) -> art.Bitmap {
-    let tile = art.Load("assets/ui/{name}.png");
+    const tile = art.Load("assets/ui/{name}.png");
     Assert(tile.w == 16 && tile.h == 16);
     return tile;
 }
 
 pub fn Load() -> Skin {
-    let wing = art.Load("assets/ui/wing.png");
+    const wing = art.Load("assets/ui/wing.png");
     Assert(wing.w == 64 && wing.h == 64);
     return new Skin {
         full: Tile("ui_heart_full"), empty: Tile("ui_heart_empty"),
@@ -40,7 +40,7 @@ fn Stamp(img: frame.Image, tile: art.Bitmap, x: int64, y: int64,
         var src = (((top+row)*tile.w+left)*4) as int32;
         var col: int64 = 0;
         while (col < width) {
-            let alpha = tile.rgba[src+3] as int64;
+            const alpha = tile.rgba[src+3] as int64;
             if (alpha > 0) {
                 frame.FillRectAlpha(img,x+col*scale,y+row*scale,scale,scale,
                     tile.rgba[src] as int64,tile.rgba[src+1] as int64,tile.rgba[src+2] as int64,
@@ -62,9 +62,9 @@ pub fn Wing(img: frame.Image, skin: Skin, x: int64, y: int64) {
 fn Timer(img: frame.Image, skin: Skin, x: int64, y: int64, elapsed: int64, total: int64) {
     var i: int64 = 0;
     while (i < 8) {
-        let at = x+i*10;
+        const at = x+i*10;
         Stamp(img,skin.energy,at,y,4,4,8,8,1,74);
-        let shown = elapsed*64/total-i*8;
+        const shown = elapsed*64/total-i*8;
         if (shown > 0) { Stamp(img,skin.energy,at,y,4,4,Math.Imin(8,shown),8,1,255); }
         i += 1;
     }
@@ -82,7 +82,7 @@ fn Vitals(img: frame.Image, s: game.State, skin: Skin) {
     // Each gap marks one heal. Partially charged pairs remain countable.
     i = 0;
     while (i < game.MaxEnergy) {
-        let x = 34+i*22+(i/game.FocusCost)*12;
+        const x = 34+i*22+(i/game.FocusCost)*12;
         var alpha: int64 = 105;
         if (i < s.energy) { alpha = 255; }
         Stamp(img,skin.energy,x,60,4,4,8,8,2,alpha);
@@ -105,11 +105,11 @@ fn Vitals(img: frame.Image, s: game.State, skin: Skin) {
 }
 
 fn Boss(img: frame.Image, s: game.State, skin: Skin) {
-    let center = img.w/2;
-    let top = img.h-98;
+    const center = img.w/2;
+    const top = img.h-98;
     Stamp(img,skin.skull,center-94,top,5,7,6,6,3,255);
     typeface.Label(img,center-64,top+2,"The Watcher",252);
-    let left = center-(game.EnemyMaxHp*56-4)/2;
+    const left = center-(game.EnemyMaxHp*56-4)/2;
     var i: int64 = 0;
     while (i < game.EnemyMaxHp) {
         var alpha: int64 = 60;
@@ -117,7 +117,7 @@ fn Boss(img: frame.Image, s: game.State, skin: Skin) {
         else if (i == s.enemyHp && s.hitFx > 0) { alpha += 12*s.hitFx; }
 
         // Keep both bevels intact and repeat just the six centre columns.
-        let x = left+i*56;
+        const x = left+i*56;
         Stamp(img,skin.health,x,top+28,4,4,4,8,2,alpha);
         var part: int64 = 0;
         while (part < 3) {

@@ -5,13 +5,13 @@ import os;
 
 @Version("1")
 
-pub let Swing: int64 = 0;
-pub let Hit: int64 = 1;
-pub let Dash: int64 = 2;
-pub let Hurt: int64 = 3;
-pub let Charge: int64 = 4;
-let Count: int64 = 5;
-let Rate: int64 = 24000;
+pub const Swing: int64 = 0;
+pub const Hit: int64 = 1;
+pub const Dash: int64 = 2;
+pub const Hurt: int64 = 3;
+pub const Charge: int64 = 4;
+const Count: int64 = 5;
+const Rate: int64 = 24000;
 
 fn Length(id: int64) -> int64 {
     if (id == Swing) { return 2640; }
@@ -24,7 +24,7 @@ fn Length(id: int64) -> int64 {
 // Original mono PCM16. Each clip has a finite attack and a quiet tail.
 // The noise source belongs only to this one-time synthesizer.
 fn Render(id: int64, pcm: ptr) -> int64 {
-    let size = Length(id);
+    const size = Length(id);
     var seed = 137 + id * 149;
     var soft = 0.0;
     var previous: int64 = 0;
@@ -32,17 +32,17 @@ fn Render(id: int64, pcm: ptr) -> int64 {
     var i: int64 = 0;
     while (i < size) {
         seed = (seed * 48271) % 2147483647;
-        let noise = (seed as float64) / 1073741824.0 - 1.0;
+        const noise = (seed as float64) / 1073741824.0 - 1.0;
         soft = 0.78 * soft + 0.22 * noise;
-        let pos = (i as float64) / (size as float64);
-        let phase = 6.283185307179586 * (i as float64) / (Rate as float64);
+        const pos = (i as float64) / (size as float64);
+        const phase = 6.283185307179586 * (i as float64) / (Rate as float64);
         var decay = (1.0 - pos) * (1.0 - pos);
         if (i < 48) { decay = decay * (i as float64) / 48.0; }
         var wave = 0.0;
         if (id == Swing) {
             wave = 3500.0 * soft + 1050.0 * Math.Sin(phase * (1140.0 - 445.0 * pos));
         } else if (id == Hit) {
-            let thud = Math.Sin(phase * (212.0 - 85.0 * pos));
+            const thud = Math.Sin(phase * (212.0 - 85.0 * pos));
             wave = 4300.0 * thud + 1500.0 * Math.Sin(phase * 1655.0) + 2100.0 * noise * decay;
         } else if (id == Dash) {
             wave = (5600.0 * soft + 950.0 * Math.Sin(phase * (110.0 + 280.0 * pos))) * Math.Sin(pos * 3.14159265);
@@ -51,8 +51,8 @@ fn Render(id: int64, pcm: ptr) -> int64 {
         } else {
             wave = (3300.0 * Math.Sin(phase * 659.25) + 2000.0 * Math.Sin(phase * 987.77)) * Math.Sin(pos * 3.14159265);
         }
-        let value = wave * decay;
-        let sample = value as int64;
+        const value = wave * decay;
+        const sample = value as int64;
         total += sample * sample;
         if (i % 2 == 0) { previous = (sample + 65536) % 65536; }
         else { Ptr.StoreI32(Ptr.Add(pcm, (i-1)*2), previous + sample * 65536); }
@@ -63,11 +63,11 @@ fn Render(id: int64, pcm: ptr) -> int64 {
 
 // Offline proof does not load AppKit or create any output stream.
 pub fn CheckClips() {
-    let pcm = Ptr.Alloc(Length(Charge) * 2);
+    const pcm = Ptr.Alloc(Length(Charge) * 2);
     var id: int64 = 0;
     var previous: int64 = 0;
     while (id < Count) {
-        let power = Render(id, pcm);
+        const power = Render(id, pcm);
         Assert(power > 0 && power != previous);
         Assert(Ptr.LoadI32(pcm) % 65536 == 0);
         Assert(Ptr.LoadI32(Ptr.Add(pcm, Length(id) * 2 - 4)) == 0);
@@ -82,8 +82,8 @@ fn Obj(name: string) -> ptr {
 }
 
 fn Named(lookup: ptr, value: string) -> ptr {
-    let name = Ptr.ToCstr(value);
-    let result = Ptr.CallPtr(lookup, name);
+    const name = Ptr.ToCstr(value);
+    const result = Ptr.CallPtr(lookup, name);
     Ptr.Free(name);
     return result;
 }
@@ -92,8 +92,8 @@ fn Select(name: string) -> ptr { return Named(Obj("sel_registerName"), name); }
 
 // In-memory PCM WAVE header. No project assets, paths or temp files.
 fn Wave(id: int64) -> ptr {
-    let bytes = Length(id) * 2;
-    let data = Ptr.Alloc(44 + bytes);
+    const bytes = Length(id) * 2;
+    const data = Ptr.Alloc(44 + bytes);
     Ptr.StoreI32(data, 0x46464952); // RIFF
     Ptr.StoreI32(Ptr.Add(data,4), bytes + 36);
     Ptr.StoreI32(Ptr.Add(data,8), 0x45564157); // WAVE
@@ -132,9 +132,9 @@ pub class Bank {
     // A device can stall while opening its first I/O stream. Only the serial
     // Foundation queue calls play or stop. Never wait on it in the player.
     fn Submit(target: ptr, selector: ptr) {
-        let pool = Ptr.CallPtr(self.push);
-        let obj = Ptr.CallPtr(self.send, self.operation, self.create);
-        let op = Ptr.CallPtr(self.send, obj, self.init, target, selector, Ptr.Null());
+        const pool = Ptr.CallPtr(self.push);
+        const obj = Ptr.CallPtr(self.send, self.operation, self.create);
+        const op = Ptr.CallPtr(self.send, obj, self.init, target, selector, Ptr.Null());
         if (!Ptr.IsNull(op)) {
             Ptr.CallVoid(self.send, self.queue, self.enqueue, op);
             Ptr.CallVoid(self.send, op, self.release);
@@ -202,7 +202,7 @@ pub class Bank {
         self.stop = Select("stop");
         self.push = Obj("objc_autoreleasePoolPush");
         self.pop = Obj("objc_autoreleasePoolPop");
-        let pool = Ptr.CallPtr(self.push);
+        const pool = Ptr.CallPtr(self.push);
         self.create = Select("alloc");
         self.init = Select("initWithTarget:selector:object:");
         self.enqueue = Select("addOperation:");
@@ -210,18 +210,18 @@ pub class Bank {
         self.count = Select("operationCount");
         self.release = Select("release");
         self.operation = Named(Obj("objc_getClass"), "NSInvocationOperation");
-        let cls = Named(Obj("objc_getClass"), "NSOperationQueue");
+        const cls = Named(Obj("objc_getClass"), "NSOperationQueue");
         self.queue = Ptr.CallPtr(self.send, cls, Select("new"));
         Ptr.CallVoid(self.send, self.queue, Select("setMaxConcurrentOperationCount:"), 1);
-        let sound = Named(Obj("objc_getClass"), "NSSound");
-        let data = Named(Obj("objc_getClass"), "NSData");
+        const sound = Named(Obj("objc_getClass"), "NSSound");
+        const data = Named(Obj("objc_getClass"), "NSData");
         var id: int64 = 0;
         while (id < Count) {
-            let wave = Wave(id);
-            let file = Ptr.CallPtr(self.send, data, Select("dataWithBytes:length:"), wave, 44 + Length(id)*2);
+            const wave = Wave(id);
+            const file = Ptr.CallPtr(self.send, data, Select("dataWithBytes:length:"), wave, 44 + Length(id)*2);
             Ptr.Free(wave);
-            let instance = Ptr.CallPtr(self.send, sound, Select("alloc"));
-            let clip = Ptr.CallPtr(self.send, instance, Select("initWithData:"), file);
+            const instance = Ptr.CallPtr(self.send, sound, Select("alloc"));
+            const clip = Ptr.CallPtr(self.send, instance, Select("initWithData:"), file);
             if (Ptr.IsNull(clip)) { break; }
             self.clips.Push(clip);
             id += 1;
@@ -233,8 +233,8 @@ pub class Bank {
 }
 
 pub fn Open(enabled: bool) -> Bank {
-    let nil = Ptr.Null();
-    let bank = new Bank { ready:false, muted:true, clips:List.New(),
+    const nil = Ptr.Null();
+    const bank = new Bank { ready:false, muted:true, clips:List.New(),
         send:nil, play:nil, stop:nil, active:nil, queue:nil, operation:nil, create:nil, init:nil,
         enqueue:nil, count:nil, cancel:nil, release:nil, push:nil, pop:nil };
     if (!enabled) { return bank; }

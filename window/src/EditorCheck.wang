@@ -14,7 +14,7 @@ import "../../src/Proof.wang" as proof;
 fn Click(v: gui.Ui,b: lab.Session,id: string) {
     var i: int32 = 0;
     while (i < v.hits.Len()) {
-        let r = v.hits.Get(i);
+        const r = v.hits.Get(i);
         if (r.id == id) {
             Assert(r.x >= 0 && r.y >= 0 && r.x+r.w <= v.width && r.y+r.h <= v.height);
             panel.Click(v,b,id,r.x+r.w/2);
@@ -27,21 +27,21 @@ fn Click(v: gui.Ui,b: lab.Session,id: string) {
 
 fn Capture(v: gui.Ui) {
     gui.clip(v,0,0,0,0);
-    let read = gui.gl_proc("glReadPixels");
+    const read = gui.gl_proc("glReadPixels");
     Assert(!Ptr.IsNull(read));
-    let count = v.width*v.height*4;
-    let p = Ptr.Alloc(count);
+    const count = v.width*v.height*4;
+    const p = Ptr.Alloc(count);
     Assert(!Ptr.IsNull(p));
     Ptr.CallVoid(read,0,0,v.width,v.height,6408,5121,p);
     Assert(Ptr.CallI32(gui.gl_proc("glGetError")) == 0);
-    let data = Bytes.New(count as int32);
+    const data = Bytes.New(count as int32);
     var y: int64 = 0;
     var bright: int64 = 0;
     while (y < v.height) {
         var x: int64 = 0;
         while (x < v.width) {
-            let src = Ptr.Add(p,((v.height-y-1)*v.width+x)*4);
-            let dst = ((y*v.width+x)*4) as int32;
+            const src = Ptr.Add(p,((v.height-y-1)*v.width+x)*4);
+            const dst = ((y*v.width+x)*4) as int32;
             data[dst] = Ptr.LoadU8(src) as int32;
             data[dst+1] = Ptr.LoadU8(Ptr.Add(src,1)) as int32;
             data[dst+2] = Ptr.LoadU8(Ptr.Add(src,2)) as int32;
@@ -53,9 +53,9 @@ fn Capture(v: gui.Ui) {
     }
     Ptr.Free(p);
     Assert(bright > 1024);
-    let w = v.width as int32;
-    let h = v.height as int32;
-    let file = png.encode_rgba8(data,0,w,h,w*4,png.encoded_len_rgba8(w,h));
+    const w = v.width as int32;
+    const h = v.height as int32;
+    const file = png.encode_rgba8(data,0,w,h,w*4,png.encoded_len_rgba8(w,h));
     Assert(file.ok);
     fs.write_byte_buf("build/shots/Editor.png",file.data);
     Io.Println("editor {w}x{h} GPU frame crc={checksum.crc32(data)}");
@@ -96,14 +96,14 @@ pub fn AfterDraw(v: gui.Ui,b: lab.Session,view: art.View,frame: int64) {
     }
     if (b.state.tick == route.StrikeTick) {
         Assert(b.state.enemyHp == 4 && b.state.freeze == 4);
-        let imageHash = proof.Save(view.img,"build/shots/Strike.png");
+        const imageHash = proof.Save(view.img,"build/shots/Strike.png");
         art.Draw(view,b.state,1.0);
         proof.CheckRepeat(view.img,"build/shots/Strike.png",imageHash);
         Capture(v);
     }
     if (b.state.tick == 350) {
         Assert(b.state.slashDir < 0 && b.state.hitFx > 0 && b.state.vy > 0);
-        let imageHash = proof.Save(view.img,"build/shots/Rebound.png");
+        const imageHash = proof.Save(view.img,"build/shots/Rebound.png");
         art.Draw(view,b.state,1.0);
         proof.CheckRepeat(view.img,"build/shots/Rebound.png",imageHash);
     }
@@ -116,10 +116,10 @@ pub fn AfterDraw(v: gui.Ui,b: lab.Session,view: art.View,frame: int64) {
         var seeked = false;
         var i: int32 = 0;
         while (i < v.hits.Len()) {
-            let hit = v.hits.Get(i);
+            const hit = v.hits.Get(i);
             if (hit.id == "seek") {
-                let offset = route.StrikeTick-1-b.first;
-                let px = hit.x+(offset*(hit.w-1)+(lab.Capacity-1)/2)/(lab.Capacity-1);
+                const offset = route.StrikeTick-1-b.first;
+                const px = hit.x+(offset*(hit.w-1)+(lab.Capacity-1)/2)/(lab.Capacity-1);
                 panel.Click(v,b,"seek",px);
                 seeked = true;
             }

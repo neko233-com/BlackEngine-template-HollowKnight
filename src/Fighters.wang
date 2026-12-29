@@ -22,7 +22,7 @@ pub class Cast {
 }
 
 fn Strip(path: string, size: int64, count: int64) -> art.Bitmap {
-    let bitmap = art.Load("assets/actors/"+path+".png");
+    const bitmap = art.Load("assets/actors/"+path+".png");
     if (bitmap.w != size*count || bitmap.h != size) { Panic("Unexpected animation strip: {path}"); }
     return bitmap;
 }
@@ -30,16 +30,16 @@ fn Strip(path: string, size: int64, count: int64) -> art.Bitmap {
 // Rotate the original cut, including its translucent edges, once per load.
 // Every pixel maps to exactly one cell without resampling or generated art.
 fn QuarterTurn(strip: art.Bitmap, clockwise: bool) -> art.Bitmap {
-    let side = strip.h;
-    let pixels = Bytes.New((side*side*4) as int32);
+    const side = strip.h;
+    const pixels = Bytes.New((side*side*4) as int32);
     var y: int64 = 0;
     while (y < side) {
         var x: int64 = 0;
         while (x < side) {
-            let src = ((y*strip.w+4*side+x)*4) as int32;
+            const src = ((y*strip.w+4*side+x)*4) as int32;
             var offset = x*side+side-1-y;
             if (!clockwise) { offset = (side-1-x)*side+y; }
-            let dst = (offset*4) as int32;
+            const dst = (offset*4) as int32;
             pixels[dst] = strip.rgba[src];
             pixels[dst+1] = strip.rgba[src+1];
             pixels[dst+2] = strip.rgba[src+2];
@@ -52,7 +52,7 @@ fn QuarterTurn(strip: art.Bitmap, clockwise: bool) -> art.Bitmap {
 }
 
 pub fn Load() -> Cast {
-    let cut = Strip("FantasyWarrior/Attack1",162,7);
+    const cut = Strip("FantasyWarrior/Attack1",162,7);
     return new Cast {
         idle:Strip("FantasyWarrior/Idle",162,10),
         run:Strip("FantasyWarrior/Run",162,8),
@@ -73,20 +73,20 @@ pub fn Load() -> Cast {
 // don't shift when a cape or blade reaches beyond the body.
 fn Paint(img: frame.Image, sheet: art.Bitmap, index: int64, x: int64, y: int64,
          face: int64, scale: int64, originX: int64, originY: int64, opacity: int64, flash: int64) {
-    let side = sheet.h;
+    const side = sheet.h;
     Assert(index >= 0 && (index+1)*side <= sheet.w);
-    let top = y-originY*scale;
+    const top = y-originY*scale;
     var left = x-originX*scale;
     if (face < 0) { left = x-(side-originX)*scale; }
     if (left >= img.w || left+side*scale <= 0 || top >= img.h || top+side*scale <= 0) { return; }
     var row: int64 = 0;
     while (row < side) {
-        let py = top+row*scale;
+        const py = top+row*scale;
         if (py < img.h && py+scale > 0) {
             var i = ((row*sheet.w+index*side)*4) as int32;
             var col: int64 = 0;
             while (col < side) {
-                let alpha = sheet.rgba[i+3] as int64;
+                const alpha = sheet.rgba[i+3] as int64;
                 if (alpha > 0) {
                     var px = left+col*scale;
                     if (face < 0) { px = left+(side-col-1)*scale; }
@@ -96,10 +96,10 @@ fn Paint(img: frame.Image, sheet: art.Bitmap, index: int64, x: int64, y: int64,
                     // Backlight only existing edge texels. The lit edge stays
                     // on the moon side when the actor changes direction.
                     if (row > 0 && col > 0 && col+1 < side && g < 186) {
-                        let north = i+3-((sheet.w*4) as int32);
+                        const north = i+3-((sheet.w*4) as int32);
                         var dx = face;
                         if (x < 410) { dx = -dx; }
-                        let edge = north-(4*dx) as int32;
+                        const edge = north-(4*dx) as int32;
                         if (sheet.rgba[edge] < 32) {
                             var weight: int64 = 58;
                             if (sheet.rgba[north] < 32) { weight = 117; }
@@ -130,10 +130,10 @@ fn Vertical(img: frame.Image, cast: Cast, s: game.State, x: int64, y: int64) {
     var reach: int64 = 0;
     var drop: int64 = 0;
     if (s.connected) {
-        let dx = (s.hitX-s.x)*86/256;
+        const dx = (s.hitX-s.x)*86/256;
         if (dx != 0) { face = 1; if (dx < 0) { face = -1; } }
         reach = Math.Imin(27,Math.Imax(0,dx*face-50));
-        let dy = (s.y-s.hitY)*86/256;
+        const dy = (s.y-s.hitY)*86/256;
         drop = Math.Imin(9,Math.Imax(0,dy-76));
     }
     // Chest pivot (81,76) becomes (86,81) clockwise or (76,81)
@@ -170,13 +170,13 @@ fn Swing(img: frame.Image, cast: Cast, s: game.State, x: int64, y: int64) {
 
 pub fn Player(img: frame.Image, cast: Cast, s: game.State, x: int64, y: int64, moving: bool) {
     if (s.hurtFx > 8) {
-        let age = 16-s.hurtFx;
+        const age = 16-s.hurtFx;
         Paint(img,cast.hurt,age/3,x,y,s.face,3,81,101,255,Math.Imax(0,90-age*35));
         return;
     }
     if (s.dashTicks > 0) {
-        let age = game.DashTime-s.dashTicks;
-        let index = 1+age/2+2*(age/4);
+        const age = game.DashTime-s.dashTicks;
+        const index = 1+age/2+2*(age/4);
         if (age > 0) { Paint(img,cast.run,index,x-s.face*26,y,s.face,3,81,101,68,0); }
         Paint(img,cast.run,index,x,y,s.face,3,81,101,255,0);
         return;
@@ -206,24 +206,24 @@ fn Eye(img: frame.Image, strip: art.Bitmap, index: int64, x: int64, y: int64,
 }
 
 pub fn Warden(img: frame.Image, cast: Cast, s: game.State, x: int64, y: int64) {
-    let face = s.enemyFace;
-    let timer = s.enemyTimer;
+    const face = s.enemyFace;
+    const timer = s.enemyTimer;
     if (s.defeated) {
         if (s.hitFx > 0) {
-            let index = (12-s.hitFx)/3;
-            let base = Math.Imin(101,90+index*7);
+            const index = (12-s.hitFx)/3;
+            const base = Math.Imin(101,90+index*7);
             Paint(img,cast.death,index,x,y,face,4,78,base,255,0);
         }
         return;
     }
-    let flash = Math.Imax(0,s.hitFx-9)*24;
+    const flash = Math.Imax(0,s.hitFx-9)*24;
     if (s.enemyPhase == 4) {
-        let age = 7-timer;
+        const age = 7-timer;
         var index = (age+1)/2;
         if (age == 1) { index = 0; }
         Paint(img,cast.stagger,index,x,y,face,4,78,90,255,flash);
     } else if (s.enemyPhase == 1) {
-        let index = (game.TellTime-timer)*6/game.TellTime;
+        const index = (game.TellTime-timer)*6/game.TellTime;
         if (index == 0) { Eye(img,cast.dive,index,x,y,face,84,73,flash); }
         else if (index == 1) { Eye(img,cast.dive,index,x,y,face,83,72,flash); }
         else if (index == 5) { Eye(img,cast.dive,index,x,y,face,80,67,flash); }

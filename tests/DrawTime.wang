@@ -5,18 +5,18 @@ import "../src/World.wang" as game;
 @Version("1")
 
 fn main() {
-    let v = art.New();
+    const v = art.New();
     var s = game.New();
     art.Draw(v,s,1.0);
-    let start = Time.NowMs();
+    const start = Time.NowMs();
     var count: int64 = 0;
     while (s.tick < route.TickGoal && !s.won) {
         v.Remember(s);
         s = route.Next(s);
         if (s.tick%4 == 0) { art.Draw(v,s,1.0); count += 1; }
     }
-    let elapsed = Time.NowMs()-start;
+    const elapsed = Time.NowMs()-start;
     Assert(s.won && game.Hash(s) == route.StateGoal);
-    let us = elapsed*1000/count;
+    const us = elapsed*1000/count;
     Io.Println("samples={count} elapsedMs={elapsed} meanDrawUs={us}");
 }

@@ -27,7 +27,7 @@ pub class View {
     }
 
     pub fn Remember(s: game.State) {
-        let prev = self.previous;
+        const prev = self.previous;
         if (s.tick != prev.tick+1 || s.deaths != prev.deaths) {
             self.landing = -100;
         } else if (prev.ground < 0 && s.ground >= 0 && prev.vy < -16) {
@@ -57,8 +57,8 @@ pub fn New() -> View {
 pub fn Pixels(q: int64) -> int64 { return q*86/256; }
 
 fn Lerp(a: int64,b: int64,t: float64) -> int64 {
-    let d = b-a;
-    let step = (d as float64)*t;
+    const d = b-a;
+    const step = (d as float64)*t;
     return a+(step as int64);
 }
 
@@ -67,16 +67,16 @@ fn Lerp(a: int64,b: int64,t: float64) -> int64 {
 fn Shadow(img: frame.Image,x: int64,y: int64,z: int64,cx: int64,base: int64,strength: int64) {
     var i: int64 = 0;
     while (i < level.Count()) {
-        let p = level.At(i);
-        let above = Pixels(y-p.y);
+        const p = level.At(i);
+        const above = Pixels(y-p.y);
         if (above >= 0 && above < 242 && Math.Iabs(p.z-z) <= p.hz && Math.Iabs(p.x-x) <= p.hx) {
-            let radius = 41-above/12;
-            let a = Math.Imax(-radius,Pixels(p.x-p.hx-x));
-            let b = Math.Imin(radius,Pixels(p.x+p.hx-x));
-            let max = strength*(242-above)/242;
+            const radius = 41-above/12;
+            const a = Math.Imax(-radius,Pixels(p.x-p.hx-x));
+            const b = Math.Imin(radius,Pixels(p.x+p.hx-x));
+            const max = strength*(242-above)/242;
             var u = a;
             while (u <= b) {
-                let light = max*(radius*radius-u*u)/(radius*radius);
+                const light = max*(radius*radius-u*u)/(radius*radius);
                 frame.FillRectAlpha(img,cx+Pixels(x)+u,base-Pixels(p.y),1,5,2,5,18,light);
                 u += 1;
             }
@@ -90,12 +90,12 @@ fn Shadow(img: frame.Image,x: int64,y: int64,z: int64,cx: int64,base: int64,stre
 // the items and the actors always come from their original PNG strips.
 fn Light(img: frame.Image,x: int64,y: int64,radius: int64,c: int64,energy: int64) {
     if (x < -radius || x >= img.w+radius) { return; }
-    let rr = radius*radius;
+    const rr = radius*radius;
     var j = -radius;
     while (j <= radius) {
         var i = -radius;
         while (i <= radius) {
-            let d = rr-i*i-j*j;
+            const d = rr-i*i-j*j;
             if (d > 0) {
                 frame.Blend(img,x+i,y+j,c/65536,c/256%256,c%256,energy*d*d/(rr*rr));
             }
@@ -110,16 +110,16 @@ fn Candles(v: View,s: game.State,cx: int64,base: int64) {
     var id: int64 = 0;
     while (id < level.Count()) {
         if (id == 0 || id >= 3) {
-            let p = level.At(id);
-            let left = cx+Pixels(p.x-p.hx);
-            let width = Pixels(p.x+p.hx)-Pixels(p.x-p.hx);
-            let bays = (width+53)/92;
-            let y = base-Pixels(p.y)+94;
+            const p = level.At(id);
+            const left = cx+Pixels(p.x-p.hx);
+            const width = Pixels(p.x+p.hx)-Pixels(p.x-p.hx);
+            const bays = (width+53)/92;
+            const y = base-Pixels(p.y)+94;
             var i: int64 = 0;
             while (i < bays) {
                 if ((i+id)%4 == 1) {
-                    let x = left+width*(2*i+1)/(2*bays);
-                    let pulse = Math.Iabs((s.tick+id*11+i*7)%34-17);
+                    const x = left+width*(2*i+1)/(2*bays);
+                    const pulse = Math.Iabs((s.tick+id*11+i*7)%34-17);
                     Light(v.img,x,y,60,0xff7023,30+pulse);
                     Light(v.img,x,y,14,0xffb243,53+pulse*2);
                 }
@@ -132,19 +132,19 @@ fn Candles(v: View,s: game.State,cx: int64,base: int64) {
 
 fn Markers(v: View,s: game.State,cx: int64,base: int64) {
     Candles(v,s,cx,base);
-    let crest = level.At(2);
-    let west = cx+Pixels(crest.x);
-    let rest = base-Pixels(crest.y)-107;
-    let wave = Math.Iabs(s.tick%100-50)-25;
+    const crest = level.At(2);
+    const west = cx+Pixels(crest.x);
+    const rest = base-Pixels(crest.y)-107;
+    const wave = Math.Iabs(s.tick%100-50)-25;
     if (west >= -128 && !s.wing) {
-        let py = rest-57+wave/4;
+        const py = rest-57+wave/4;
         Light(v.img,west,py,115,0x7affed,94+wave);
         hud.Wing(v.img,v.skin,west,py);
     }
     if (s.wing) { Light(v.img,west,rest,39,0x67e6f1,52); }
-    let shrine = level.At(4);
-    let east = cx+Pixels(shrine.x)+45;
-    let fire = base-Pixels(shrine.y)-188;
+    const shrine = level.At(4);
+    const east = cx+Pixels(shrine.x)+45;
+    const fire = base-Pixels(shrine.y)-188;
     if (s.won) {
         Light(v.img,east,fire,184,0xff8d25,107+wave);
         world.Flame(v.img,v.stage,east,fire,s.tick);
@@ -159,8 +159,8 @@ fn Markers(v: View,s: game.State,cx: int64,base: int64) {
 fn Watch(v: View,s: game.State) {
     actors.Warden(v.img,v.cast,s,v.ex,v.ey);
     if (s.defeated || s.enemyPhase == 4) { return; }
-    let x = v.ex+24*s.enemyFace;
-    let y = v.ey-64;
+    const x = v.ex+24*s.enemyFace;
+    const y = v.ey-64;
     var light: int64 = 46;
     if (s.enemyPhase == 1) { light = 71+6*(game.TellTime-s.enemyTimer); }
     if (s.enemyPhase == 2) { light = 150; }
@@ -169,26 +169,26 @@ fn Watch(v: View,s: game.State) {
 }
 
 pub fn Draw(v: View, s: game.State, alpha: float64) {
-    let img = v.img;
-    let p = v.previous;
+    const img = v.img;
+    const p = v.previous;
     var t = alpha;
     if (s.deaths != p.deaths || s.won || s.freeze > 0) { t = 1.0; }
-    let x = Lerp(p.x,s.x,t);
-    let y = Lerp(p.y,s.y,t);
-    let z = Lerp(p.z,s.z,t);
-    let ez = Lerp(p.enemyZ,s.enemyZ,t);
-    let ex = Lerp(p.enemyX,s.enemyX,t);
-    let ey = Lerp(p.enemyY,s.enemyY,t);
-    let cam = camera.Track(x);
-    let lift = camera.LiftAt(x,y);
+    const x = Lerp(p.x,s.x,t);
+    const y = Lerp(p.y,s.y,t);
+    const z = Lerp(p.z,s.z,t);
+    const ez = Lerp(p.enemyZ,s.enemyZ,t);
+    const ex = Lerp(p.enemyX,s.enemyX,t);
+    const ey = Lerp(p.enemyY,s.enemyY,t);
+    const cam = camera.Track(x);
+    const lift = camera.LiftAt(x,y);
     // Limit recoil to the action plane. Background and HUD remain stable.
     var shock = s.freeze;
     if (shock > 0 && s.tick%2 == 1) { shock = -shock; }
     shock = Math.Imin(656-cam,Math.Imax(-568-cam,shock));
-    let cx = 640-cam-shock;
-    let base = 513+lift;
-    let px = cx+Pixels(x);
-    let py = base-Pixels(y);
+    const cx = 640-cam-shock;
+    const base = 513+lift;
+    const px = cx+Pixels(x);
+    const py = base-Pixels(y);
     v.Anchor(px,py,cx+Pixels(ex),base-Pixels(ey));
     world.Draw(img,v.stage,cam,lift,shock);
     Markers(v,s,cx,base);
@@ -212,16 +212,16 @@ pub fn Draw(v: View, s: game.State, alpha: float64) {
 // to the player, contact queries player positions relative to the enemy.
 // Sample the same Q8 predicates as Step at the actors' actual Z separation.
 fn Section(img: frame.Image, s: game.State, x: int64, y: int64, swing: bool, active: bool) {
-    let dz = s.enemyZ-s.z;
-    let radius = Pixels(game.SlashRadius)+1;
+    const dz = s.enemyZ-s.z;
+    const radius = Pixels(game.SlashRadius)+1;
     var j = -radius;
     while (j <= radius) {
-        let dy = -j*256/86;
+        const dy = -j*256/86;
         var left = radius+1;
         var right = -radius-1;
         var i = -radius;
         while (i <= radius) {
-            let dx = i*256/86;
+            const dx = i*256/86;
             var inside = false;
             if (swing) { inside = game.InSwing(s,dx,dy,dz); }
             else { inside = game.InContact(s,-dx,-dy,dz); }
@@ -243,8 +243,8 @@ fn Section(img: frame.Image, s: game.State, x: int64, y: int64, swing: bool, act
                 frame.FillRect(img,x+left,y+j,2,1,r,g,b);
                 frame.FillRect(img,x+right-1,y+j,2,1,r,g,b);
             }
-            let above = -(j-1)*256/86;
-            let below = -(j+1)*256/86;
+            const above = -(j-1)*256/86;
+            const below = -(j+1)*256/86;
             var edge = false;
             if (swing) { edge = !game.InSwing(s,0,above,dz) || !game.InSwing(s,0,below,dz); }
             else { edge = !game.InContact(s,0,-above,dz) || !game.InContact(s,0,-below,dz); }
@@ -263,7 +263,7 @@ fn AnchorMark(img: frame.Image, x: int64, y: int64) {
 
 pub fn DrawBoxes(v: View, s: game.State) {
     if (!s.defeated) {
-        let vulnerable = s.invuln == 0 && s.dashTicks == 0 && s.enemyPhase != 4;
+        const vulnerable = s.invuln == 0 && s.dashTicks == 0 && s.enemyPhase != 4;
         Section(v.img,s,v.ex,v.ey,false,vulnerable);
         AnchorMark(v.img,v.ex,v.ey);
     }

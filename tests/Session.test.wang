@@ -6,7 +6,7 @@ import "../src/Route.wang" as route;
 
 @Test
 fn PauseAndFrameAdvance() {
-    let b = editor.New();
+    const b = editor.New();
     b.Advance(0,false,true,0,false,false);
     Assert(b.paused && b.state.tick == 0 && b.state.windup == 0);
     b.Action("step");
@@ -23,7 +23,7 @@ fn PauseAndFrameAdvance() {
 
 @Test
 fn RingWrapAndBranch() {
-    let b = editor.New();
+    const b = editor.New();
     b.Action("demo");
     var t: int64 = 0;
     while (t < route.TickGoal) {
@@ -52,7 +52,7 @@ fn RingWrapAndBranch() {
 
 @Test
 fn PracticeResetsOnRidgeAndClampsDamage() {
-    let b = editor.New();
+    const b = editor.New();
     var i: int64 = 0;
     while (i < 7) {
         b.Action("take+");

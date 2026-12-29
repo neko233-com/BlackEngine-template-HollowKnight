@@ -2,19 +2,19 @@ import "Map.wang" as level;
 
 @Version("1")
 
-pub let MaxHp: int64 = 5;
-pub let EnemyMaxHp: int64 = 5;
-pub let MaxEnergy: int64 = 6;
-pub let FocusTime: int64 = 40;
-pub let FocusCost: int64 = 2;
-pub let SlashRadius: int64 = 432;
-pub let SlashTicks: int64 = 5;
-pub let DashTime: int64 = 8;
-pub let DashDelay: int64 = 30;
-pub let TellTime: int64 = 24;
-pub let CoyoteTime: int64 = 4;
-let Buffer: int64 = 6;
-let BeaconRadius: int64 = 224;
+pub const MaxHp: int64 = 5;
+pub const EnemyMaxHp: int64 = 5;
+pub const MaxEnergy: int64 = 6;
+pub const FocusTime: int64 = 40;
+pub const FocusCost: int64 = 2;
+pub const SlashRadius: int64 = 432;
+pub const SlashTicks: int64 = 5;
+pub const DashTime: int64 = 8;
+pub const DashDelay: int64 = 30;
+pub const TellTime: int64 = 24;
+pub const CoyoteTime: int64 = 4;
+const Buffer: int64 = 6;
+const BeaconRadius: int64 = 224;
 
 fn Dec(value: int64) -> int64 {
     if (value > 0) { return value - 1; }
@@ -64,8 +64,8 @@ pub class State {
     // rest, or stagger. A committed dive cannot be repeatedly interrupted.
     fn Warden() {
         if (self.defeated) { return; }
-        let ledge = level.At(3);
-        let target = self.x >= ledge.x - ledge.hx - 64 &&
+        const ledge = level.At(3);
+        const target = self.x >= ledge.x - ledge.hx - 64 &&
             self.x <= ledge.x + ledge.hx + 64 && self.y >= ledge.y - 96;
         self.enemyTimer = Dec(self.enemyTimer);
         self.enemyY = ledge.y;
@@ -132,7 +132,7 @@ pub class State {
                 self.queuedDash = 0;
                 self.recovery = 0;
             } else {
-                let fromFloor = self.ground >= 0 || self.coyote > 0;
+                const fromFloor = self.ground >= 0 || self.coyote > 0;
                 if (self.queuedJump > 0 && (fromFloor || (self.wing && !self.spent))) {
                     self.spent = !fromFloor;
                     self.coyote = 0;
@@ -168,7 +168,7 @@ pub class State {
     }
 
     fn Move(dx: int64, jumpHeld: bool) {
-        let walking = self.ground >= 0 && dx != 0 && self.dashTicks == 0 &&
+        const walking = self.ground >= 0 && dx != 0 && self.dashTicks == 0 &&
             self.recoil == 0 && self.hurtFx == 0;
         self.coyote = Dec(self.coyote);
         // Only a voluntary ascent can be shortened. Re-pressing without a
@@ -178,7 +178,7 @@ pub class State {
             self.jumpRise = false;
         }
         // Difference of endpoints preserves independent depth offsets.
-        let before = level.Depth(self.x);
+        const before = level.Depth(self.x);
         if (self.dashTicks > 0) {
             self.x += self.face * 76;
             self.vy = 0;
@@ -190,7 +190,7 @@ pub class State {
             if (self.ground >= 0) { self.vy = -1; } else { self.vy -= 2; }
         }
         self.z += level.Depth(self.x) - before;
-        let top = self.y;
+        const top = self.y;
         self.y += self.vy;
         self.ground = -1;
         if (self.vy > 0) { return; }
@@ -198,7 +198,7 @@ pub class State {
         // One-way tops, highest plane first with stable id tie breaking.
         var id: int64 = 0;
         while (id < level.Count()) {
-            let p = level.At(id);
+            const p = level.At(id);
             if (top >= p.y && self.y <= p.y && (self.ground < 0 || self.y < p.y) &&
                 self.x >= p.x - p.hx && self.x <= p.x + p.hx &&
                 self.z >= p.z - p.hz && self.z <= p.z + p.hz) {
@@ -237,7 +237,7 @@ pub class State {
             self.recoil = -Sign(dx) * 15;
         }
         if (self.enemyPhase != 2 && (self.enemyPhase != 1 || self.enemyTimer > 14)) {
-            let p = level.At(3);
+            const p = level.At(3);
             self.enemyX = Clamp(self.enemyX + Sign(dx) * 58, p.x - p.hx + 104, p.x + p.hx - 104);
             self.enemyZ = level.Depth(self.enemyX);
             self.SetEnemy(4, 7);
@@ -265,16 +265,16 @@ pub class State {
 
     fn Interact() {
         if (self.ground == 2 || self.ground == 4) {
-            let p = level.At(self.ground);
+            const p = level.At(self.ground);
             if (Within(self.x - p.x, self.z - p.z, BeaconRadius)) {
                 if (self.ground == 2) { self.wing = true; }
                 if (self.ground == 4 && self.wing && self.defeated) { self.won = true; }
             }
         }
         if (self.defeated) { return; }
-        let dx = self.enemyX - self.x;
-        let dy = self.enemyY - self.y;
-        let dz = self.enemyZ - self.z;
+        const dx = self.enemyX - self.x;
+        const dy = self.enemyY - self.y;
+        const dz = self.enemyZ - self.z;
         if (self.wing && self.slash > 0 && !self.connected && InSwing(self, dx, dy, dz)) {
             self.Strike(dx);
             return;
@@ -298,7 +298,7 @@ pub fn InContact(s: State, dx: int64, dy: int64, dz: int64) -> bool {
 }
 
 pub fn New() -> State {
-    let p = level.At(3);
+    const p = level.At(3);
     return new State {
         tick: 0, x: 0, y: 0, z: 0, vy: 0, ground: 0, face: 1,
         coyote: 0, jumpRise: false,
@@ -315,7 +315,7 @@ pub fn New() -> State {
 }
 
 pub fn Arena() -> State {
-    let s = New();
+    const s = New();
     s.wing = true;
     s.ground = 3;
     s.x = s.enemyX - 416;
@@ -348,7 +348,7 @@ pub fn Step(s: State, dx: int64, jump: bool, attack: bool, aim: int64, dash: boo
 
 pub fn StepHeld(s: State, dx: int64, jump: bool, attack: bool, aim: int64,
                 dash: bool, focus: bool, jumpHeld: bool) -> State {
-    let n = Copy(s);
+    const n = Copy(s);
     if (s.won) { return n; }
     n.tick += 1;
     n.Queue(jump, attack, aim, dash);
@@ -356,13 +356,13 @@ pub fn StepHeld(s: State, dx: int64, jump: bool, attack: bool, aim: int64,
         n.freeze -= 1;
         return n;
     }
-    let axis = Clamp(dx, -1, 1);
+    const axis = Clamp(dx, -1, 1);
     n.Act(axis, focus);
     n.Move(axis, jumpHeld);
     n.Warden();
     n.Interact();
     if (n.y < -768 || n.hp <= 0) {
-        let fresh = New();
+        const fresh = New();
         fresh.tick = n.tick;
         fresh.deaths = n.deaths + 1;
         fresh.wing = n.wing;
@@ -376,7 +376,7 @@ pub fn StepHeld(s: State, dx: int64, jump: bool, attack: bool, aim: int64,
 }
 
 fn Mix(h: int64, v: int64) -> int64 {
-    let residue = v % 2147483647;
+    const residue = v % 2147483647;
     return (h * 1000003 + residue + 2147483647) % 2147483647;
 }
 

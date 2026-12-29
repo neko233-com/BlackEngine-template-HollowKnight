@@ -22,11 +22,11 @@ class Clock {
     remainder: int64;
 
     fn Sample(active: bool) -> int64 {
-        let now = gui.micros();
-        let us = now - self.previous;
+        const now = gui.micros();
+        const us = now - self.previous;
         self.previous = now;
         if (!active || us <= 0) { return 0; }
-        let fraction = (us % 1000) * fixed.MsScale() + self.remainder;
+        const fraction = (us % 1000) * fixed.MsScale() + self.remainder;
         self.remainder = fraction % 1000;
         return (us / 1000) * fixed.MsScale() + fraction / 1000;
     }
@@ -35,13 +35,13 @@ class Clock {
 // Feed virtual render intervals to the same accumulator used by live input.
 // The cadence may change the number of presentations, never the button tape.
 fn CheckCadence(hz: int64) {
-    let tick = fixed.DtFromFps(60);
-    let acc = fixed.StepperNew(tick, fixed.MaxSubsteps());
+    const tick = fixed.DtFromFps(60);
+    const acc = fixed.StepperNew(tick, fixed.MaxSubsteps());
     var s = game.New();
     var frames: int64 = 0;
     var hash: int64 = 0;
     while (!s.won && frames < (route.TickGoal * hz + 59) / 60) {
-        let result = fixed.StepperAdvance(acc, fixed.DtFromFps(hz), tick);
+        const result = fixed.StepperAdvance(acc, fixed.DtFromFps(hz), tick);
         Assert(result.Ok && !result.Overflow);
         Assert(result.Alpha >= 0 && result.Alpha < fixed.AlphaScale());
         var i: int64 = 0;
@@ -67,13 +67,13 @@ fn Cue(bank: sound.Bank, before: game.State, after: game.State) {
 }
 
 fn main() {
-    let args = Os.Args();
+    const args = Os.Args();
     var mode = "play";
     if (args.Len() == 1) { mode = args.Get(0); }
-    let smoke = mode == "--smoke";
-    let replay = mode == "--replay";
-    let checking = mode == "--editor-check";
-    let editor = checking || mode == "--editor";
+    const smoke = mode == "--smoke";
+    const replay = mode == "--replay";
+    const checking = mode == "--editor-check";
+    const editor = checking || mode == "--editor";
     if (args.Len() > 1 || (!smoke && !replay && !editor && mode != "play")) { Panic("Unknown preview mode"); }
     proof.CheckScene();
     if (smoke || checking) {
@@ -83,31 +83,31 @@ fn main() {
         CheckCadence(144);
         CheckCadence(240);
     }
-    let automatic = smoke || replay || checking;
+    const automatic = smoke || replay || checking;
     var width: int64 = 1280;
     var height: int64 = 720;
     var title = "Lantern Vault";
     if (editor) { width = 1920; height = 1080; title = "Lantern Vault   /   Combat Editor"; }
-    let v = gui.window(title,width,height);
-    let keys = input.New(v);
-    let view = art.New();
-    let monitor = screen.Open(v,view.img.w,view.img.h);
-    let bank = sound.Open(!automatic);
-    let session = lab.New();
+    const v = gui.window(title,width,height);
+    const keys = input.New(v);
+    const view = art.New();
+    const monitor = screen.Open(v,view.img.w,view.img.h);
+    const bank = sound.Open(!automatic);
+    const session = lab.New();
     session.sound = bank.ready;
     if (!editor) { session.Reset(false,automatic); }
     view.Remember(session.state);
-    let tick = fixed.DtFromFps(60);
-    let stepper = fixed.StepperNew(tick,fixed.MaxSubsteps());
+    const tick = fixed.DtFromFps(60);
+    const stepper = fixed.StepperNew(tick,fixed.MaxSubsteps());
     var frames: int64 = 0;
     var changes: int64 = 0;
     var trace: int64 = 0;
-    let clock = new Clock { previous:gui.micros(), remainder:0 };
+    const clock = new Clock { previous:gui.micros(), remainder:0 };
 
     while (!v.close) {
         gui.poll(v);
         if (v.close || v.key == 27) { break; }
-        let wasActive = keys.active;
+        const wasActive = keys.active;
         if (!automatic) { keys.Read(v); }
         if (keys.Quit()) { break; }
         var elapsed = clock.Sample(keys.active && wasActive);
@@ -125,7 +125,7 @@ fn main() {
                 batch -= 1;
             }
         } else {
-            let oldTick = session.state.tick;
+            const oldTick = session.state.tick;
             if (editor && v.key == 513 && v.target != "") { panel.Click(v,session,v.target,v.host.x); }
             if (keys.Restart()) { session.Action("reset"); }
             if (keys.Arena()) { session.Action("arena"); }
@@ -137,13 +137,13 @@ fn main() {
             if (session.state.tick != oldTick) { view.Remember(session.state); elapsed = 0; }
             if (session.slow) { elapsed /= 4; }
             if (session.paused) { elapsed = 0; }
-            let step = fixed.StepperAdvance(stepper,elapsed,tick);
+            const step = fixed.StepperAdvance(stepper,elapsed,tick);
             Assert(step.Ok);
             var count = step.Steps;
             if (session.single) { count = 1; }
             var i: int64 = 0;
             while (i < count) {
-                let old = session.state;
+                const old = session.state;
                 view.Remember(old);
                 session.Live(keys.dx,keys.Jump(),keys.Attack(),keys.Aim(),keys.Dash(),keys.Focus(),keys.JumpHeld());
                 Cue(bank,old,session.state);
@@ -154,11 +154,11 @@ fn main() {
                 alpha = (step.Alpha as float64)/(fixed.AlphaScale() as float64);
             }
         }
-        let state = session.state;
+        const state = session.state;
         art.Draw(view,state,alpha);
         if (session.boxes) { art.DrawBoxes(view,state); }
         if (editor) {
-            let fit = panel.Viewport(v);
+            const fit = panel.Viewport(v);
             if (fit.width < 1 || fit.height < 1) { Time.SleepMs(15); continue; }
             monitor.DrawIn(v,view.img.rgba,fit.x,fit.y,fit.width,fit.height);
             panel.Draw(v,session,bank.ready);
@@ -171,14 +171,14 @@ fn main() {
         frames += 1;
         if (automatic && state.won) {
             Assert(state.tick == route.TickGoal && state.deaths == 0);
-            let hash = game.Hash(state);
+            const hash = game.Hash(state);
             Assert(hash == route.StateGoal && trace == route.TraceGoal);
             Logger.Info("Lantern Vault frames={frames} ticks={state.tick} won={state.won} hash={hash} trace={trace} scanlineChanges={changes}");
             if (replay) { Time.SleepMs(1000); }
             break;
         }
         if (replay) {
-            let spare = (16667-(gui.micros()-clock.previous))/1000;
+            const spare = (16667-(gui.micros()-clock.previous))/1000;
             if (spare > 0) { Time.SleepMs(spare as int32); }
         } else if (!automatic && (!keys.active || session.paused)) { Time.SleepMs(15); }
     }

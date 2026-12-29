@@ -5,14 +5,14 @@ import "../../src/World.wang" as game;
 
 @Version("1")
 
-let Ink: int64 = 0xe3eaf2;
-let Dim: int64 = 0x9daebe;
-let Gold: int64 = 0xffcf83;
-let Mint: int64 = 0x7ce3cd;
-let Coral: int64 = 0xff8175;
-let Panel: int64 = 0x171e29;
-let Border: int64 = 0x303c4e;
-let Active: int64 = 0x23483f;
+const Ink: int64 = 0xe3eaf2;
+const Dim: int64 = 0x9daebe;
+const Gold: int64 = 0xffcf83;
+const Mint: int64 = 0x7ce3cd;
+const Coral: int64 = 0xff8175;
+const Panel: int64 = 0x171e29;
+const Border: int64 = 0x303c4e;
+const Active: int64 = 0x23483f;
 
 fn Side(v: gui.Ui) -> int64 {
     if (v.width < 1050 || v.height < 625) { return 0; }
@@ -27,7 +27,7 @@ fn HeaderHeight(v: gui.Ui) -> int64 {
 }
 
 pub fn Viewport(v: gui.Ui) -> frames.Rect {
-    let top = HeaderHeight(v)+12;
+    const top = HeaderHeight(v)+12;
     return frames.Fit(12,top,v.width-Side(v)-24,v.height-top-140,16,9);
 }
 
@@ -40,7 +40,7 @@ fn Action(v: gui.Ui,id: string,x: int64,y: int64,w: int64,title: string,active: 
 }
 
 fn Header(v: gui.Ui,b: lab.Session, ready: bool) {
-    let h = HeaderHeight(v);
+    const h = HeaderHeight(v);
     gui.box(v,0,0,v.width,h,Panel);
     gui.box(v,0,h-1,v.width,1,Border);
     var x: int64 = 12;
@@ -123,14 +123,14 @@ fn Enemy(s: game.State) -> string {
 }
 
 fn Inspector(v: gui.Ui,s: game.State) {
-    let width = Side(v);
+    const width = Side(v);
     if (width == 0) { return; }
-    let x = v.width-width+22;
-    let w = width-44;
-    let top = HeaderHeight(v);
+    const x = v.width-width+22;
+    const w = width-44;
+    const top = HeaderHeight(v);
     gui.box(v,x-22,top,width,v.height-top,Panel);
     gui.box(v,x-22,top,1,v.height-top,Border);
-    let compact = v.height-top < 630;
+    const compact = v.height-top < 630;
     var pitch: int64 = 54;
     var row: int64 = 31;
     if (compact) { pitch = 42; row = 25; }
@@ -138,7 +138,7 @@ fn Inspector(v: gui.Ui,s: game.State) {
     Meter(v,x,top+46,w,"Your HP",s.hp,game.MaxHp,Mint);
     Meter(v,x,top+46+pitch,w,"Energy",s.energy,game.MaxEnergy,Gold);
     Meter(v,x,top+46+2*pitch,w,"Watcher HP",s.enemyHp,game.EnemyMaxHp,Coral);
-    let y = top+52+3*pitch;
+    const y = top+52+3*pitch;
     gui.box(v,x,y,w,1,Border);
     gui.label(v,x,y+10,w,"Timing in ticks",Gold,Panel);
     Data(v,x,y+42,w,"Blade",Blade(s),Mint);
@@ -148,14 +148,14 @@ fn Inspector(v: gui.Ui,s: game.State) {
     Data(v,x,y+42+4*row,w,"Dash ready in",ToString(s.dashCooldown),Ink);
     Data(v,x,y+42+5*row,w,"Attack buffer",ToString(s.queuedAttack),Ink);
 
-    let editY = y+52+6*row;
+    const editY = y+52+6*row;
     gui.box(v,x,editY,w,1,Border);
     gui.label(v,x,editY+10,w,"Damage per hit (HP)",Gold,Panel);
     Edit(v,x,editY+44,w,"give","Your strike",s.damage);
     Edit(v,x,editY+82,w,"take","Enemy contact",s.enemyDamage);
     gui.label(v,x,editY+119,w,"Not saved. Replay resets both.",Dim,Panel);
 
-    let keys = editY+159;
+    const keys = editY+159;
     if (keys+187 <= v.height) {
         gui.box(v,x,keys,w,1,Border);
         gui.label(v,x,keys+12,w,"Controls",Gold,Panel);
@@ -169,26 +169,26 @@ fn Inspector(v: gui.Ui,s: game.State) {
     }
 }
 
-let Gutter: int64 = 28;
+const Gutter: int64 = 28;
 
 // Both ends are inclusive. Round to the nearest pixel in both directions.
 fn TickX(offset: int64, width: int64) -> int64 {
-    let ticks = lab.Capacity-1;
+    const ticks = lab.Capacity-1;
     return Gutter+(offset*width+ticks/2)/ticks;
 }
 
 fn Track(v: gui.Ui,b: lab.Session) {
-    let y = v.height-126;
-    let w = v.width-Side(v);
-    let width = w-2*Gutter-1;
+    const y = v.height-126;
+    const w = v.width-Side(v);
+    const width = w-2*Gutter-1;
     if (width < 1) { return; }
     gui.box(v,0,y,w,126,Panel);
     gui.box(v,0,y,w,1,Border);
-    let head = TickX(b.state.tick-b.first,width);
-    let tail = TickX(b.last-b.first,width);
-    let caption = "Tick {b.state.tick}";
-    let capWidth = 20+9*(caption.Len() as int64);
-    let tag = Math.Imax(4,Math.Imin(head-capWidth/2+5,w-capWidth));
+    const head = TickX(b.state.tick-b.first,width);
+    const tail = TickX(b.last-b.first,width);
+    const caption = "Tick {b.state.tick}";
+    const capWidth = 20+9*(caption.Len() as int64);
+    const tag = Math.Imax(4,Math.Imin(head-capWidth/2+5,w-capWidth));
     gui.label(v,tag,y+6,capWidth,caption,Ink,Panel);
     gui.box(v,Gutter,y+40,width+1,25,0x0d131b);
     gui.box(v,Gutter,y+40,tail-Gutter+1,25,Border);
@@ -196,21 +196,21 @@ fn Track(v: gui.Ui,b: lab.Session) {
 
     var i = b.first;
     while (i < b.first+lab.Capacity) {
-        let x = TickX(i-b.first,width);
+        const x = TickX(i-b.first,width);
         if (i%60 == 0) {
             var color = Dim;
             if (i > b.last) { color = 0x657486; }
             gui.box(v,x,y+40,1,29,color);
             if (width >= 600 || (width >= 320 && i%120 == 0) || i%240 == 0) {
-                let value = ToString(i);
-                let labelW = 12+10*(value.Len() as int64);
-                let labelX = Math.Imax(0,Math.Imin(x-labelW/2,w-labelW));
+                const value = ToString(i);
+                const labelW = 12+10*(value.Len() as int64);
+                const labelX = Math.Imax(0,Math.Imin(x-labelW/2,w-labelW));
                 gui.label(v,labelX,y+69,labelW,value,color,Panel);
             }
         }
         if (i <= b.last) {
-            let item = b.tape.Get((i%lab.Capacity) as int32);
-            let size = Math.Imax(1,Math.Imin(tail+1,TickX(i-b.first+1,width))-x);
+            const item = b.tape.Get((i%lab.Capacity) as int32);
+            const size = Math.Imax(1,Math.Imin(tail+1,TickX(i-b.first+1,width))-x);
             if (item.slash > 0) { gui.box(v,x,y+44,size,17,Mint); }
             if (item.dashTicks > 0) { gui.box(v,x,y+44,size,17,Gold); }
             if (item.hurtFx > 8) { gui.box(v,x,y+44,size,17,Coral); }
@@ -240,9 +240,9 @@ pub fn Draw(v: gui.Ui,b: lab.Session,ready: bool) {
 
 pub fn Click(v: gui.Ui,b: lab.Session,id: string,x: int64) {
     if (id == "seek") {
-        let width = v.width-Side(v)-2*Gutter-1;
+        const width = v.width-Side(v)-2*Gutter-1;
         if (width < 1) { return; }
-        let tick = b.first+((x-Gutter)*(lab.Capacity-1)+width/2)/width;
+        const tick = b.first+((x-Gutter)*(lab.Capacity-1)+width/2)/width;
         b.Seek(Math.Imin(b.last,Math.Imax(tick,b.first)));
     } else { b.Action(id); }
 }

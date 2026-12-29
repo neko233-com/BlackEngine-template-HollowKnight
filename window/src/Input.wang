@@ -37,7 +37,7 @@ pub class Controls {
         if (self.platform == "macos") { return self.app.Active(v.host.hwnd); }
         if (self.platform == "windows") { return Ptr.CallPtr(self.foreground) == v.host.hwnd; }
         // wang-gui v0.4.0 X11 stores the Window id at the start of Host.msg.
-        let p = self.scratch;
+        const p = self.scratch;
         Ptr.CallI32(self.foreground, v.host.dc, p, Ptr.Add(p, 8));
         if (Ptr.LoadI64(p) != Ptr.LoadI64(v.host.msg)) { return false; }
         Ptr.CallI32(self.query, v.host.dc, p);
@@ -47,7 +47,7 @@ pub class Controls {
     fn Held(k: Key) -> bool {
         if (self.platform == "macos") { return self.app.Held(k.mac); }
         if (self.platform == "windows") {
-            let state = Ptr.CallI32(self.query, k.vk);
+            const state = Ptr.CallI32(self.query, k.vk);
             return state < 0 || state % 65536 >= 32768;
         }
         if (k.xcode <= 0) { return false; }
@@ -58,11 +58,11 @@ pub class Controls {
     }
 
     pub fn Read(v: gui.Ui) {
-        let focused = self.Foreground(v);
+        const focused = self.Foreground(v);
         var i: int32 = 0;
         while (i < self.keys.Len()) {
-            let k = self.keys.Get(i);
-            let down = focused && (self.Held(k) || v.key == k.vk);
+            const k = self.keys.Get(i);
+            const down = focused && (self.Held(k) || v.key == k.vk);
             // Losing focus discards queued actions. The first sample after
             // returning establishes a baseline, never a fresh jump.
             if (!focused) { k.pressed = false; }
@@ -71,15 +71,15 @@ pub class Controls {
             i += 1;
         }
         self.active = focused;
-        let keys = self.keys;
+        const keys = self.keys;
         self.dx = 0;
         if (keys.Get(0).held || keys.Get(1).held) { self.dx -= 1; }
         if (keys.Get(2).held || keys.Get(3).held) { self.dx += 1; }
     }
 
     fn Edge(index: int32) -> bool {
-        let key = self.keys.Get(index);
-        let pressed = key.pressed;
+        const key = self.keys.Get(index);
+        const pressed = key.pressed;
         key.pressed = false;
         return pressed;
     }
@@ -113,7 +113,7 @@ pub class Controls {
 }
 
 pub fn New(v: gui.Ui) -> Controls {
-    let c = new Controls { platform: os.platform(), app: focus.New(), foreground: Ptr.Null(),
+    const c = new Controls { platform: os.platform(), app: focus.New(), foreground: Ptr.Null(),
         query: Ptr.Null(), scratch: Ptr.Null(), keys: List.New(), active: false, dx: 0 };
     if (c.platform == "windows") {
         c.foreground = Ptr.Resolve("user32.dll", "GetForegroundWindow");

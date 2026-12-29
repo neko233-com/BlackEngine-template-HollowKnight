@@ -6,14 +6,14 @@ import os;
 @Version("1")
 
 fn Symbol(name: string) -> ptr {
-    let p = Ptr.Resolve("/usr/lib/libobjc.A.dylib", name);
+    const p = Ptr.Resolve("/usr/lib/libobjc.A.dylib", name);
     Assert(!Ptr.IsNull(p));
     return p;
 }
 
 fn Named(lookup: ptr, name: string) -> ptr {
-    let stringRef = Ptr.ToCstr(name);
-    let item = Ptr.CallPtr(lookup, stringRef);
+    const stringRef = Ptr.ToCstr(name);
+    const item = Ptr.CallPtr(lookup, stringRef);
     Ptr.Free(stringRef);
     Assert(!Ptr.IsNull(item));
     return item;
@@ -35,15 +35,15 @@ pub class Keyboard {
     held: ptr;
 
     pub fn Active(window: ptr) -> bool {
-        let pool = Ptr.CallPtr(self.push);
-        let process = Ptr.CallPtr(self.send, self.process, self.current);
+        const pool = Ptr.CallPtr(self.push);
+        const process = Ptr.CallPtr(self.send, self.process, self.current);
         var ok = Ptr.CallI32(self.send, process, self.active) % 256 == 1
             && Ptr.CallI32(self.send, window, self.visible) % 256 == 1
             && Ptr.CallI32(self.send, window, self.mini) % 256 == 0;
         if (ok) {
             var top = Ptr.CallPtr(self.send, self.app, self.key);
             if (Ptr.IsNull(top)) {
-                let windows = Ptr.CallPtr(self.send, self.app, self.order);
+                const windows = Ptr.CallPtr(self.send, self.app, self.order);
                 top = Ptr.CallPtr(self.send, windows, self.first);
             }
             ok = top == window;
@@ -58,13 +58,13 @@ pub class Keyboard {
 }
 
 pub fn New() -> Keyboard {
-    let k = new Keyboard { push: Ptr.Null(), pop: Ptr.Null(), send: Ptr.Null(),
+    const k = new Keyboard { push: Ptr.Null(), pop: Ptr.Null(), send: Ptr.Null(),
         app: Ptr.Null(), process: Ptr.Null(), current: Ptr.Null(), active: Ptr.Null(),
         visible: Ptr.Null(), mini: Ptr.Null(), key: Ptr.Null(), order: Ptr.Null(),
         first: Ptr.Null(), held: Ptr.Null() };
     if (os.platform() != "macos") { return k; }
-    let sel = Symbol("sel_registerName");
-    let lookup = Symbol("objc_getClass");
+    const sel = Symbol("sel_registerName");
+    const lookup = Symbol("objc_getClass");
     k.push = Symbol("objc_autoreleasePoolPush");
     k.pop = Symbol("objc_autoreleasePoolPop");
     k.send = Symbol("objc_msgSend");

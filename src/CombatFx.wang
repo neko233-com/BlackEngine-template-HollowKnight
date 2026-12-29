@@ -15,7 +15,7 @@ pub class Kit {
 }
 
 fn Strip(name: string, frames: int64) -> art.Bitmap {
-    let sheet = art.Load("assets/fx/{name}-32px_strip{frames}.png");
+    const sheet = art.Load("assets/fx/{name}-32px_strip{frames}.png");
     if (sheet.w != frames*32 || sheet.h != 32) { Panic("Invalid effect strip {name}"); }
     return sheet;
 }
@@ -33,14 +33,14 @@ pub fn Load() -> Kit {
 fn Cell(img: frame.Image, sheet: art.Bitmap, index: int64, center: int64,
         bottom: int64, scale: int64, opacity: int64) {
     Assert(index >= 0 && (index+1)*32 <= sheet.w);
-    let left = center-16*scale;
-    let top = bottom-32*scale;
+    const left = center-16*scale;
+    const top = bottom-32*scale;
     var y: int64 = 0;
     while (y < 32) {
         var i = ((y*sheet.w+index*32)*4) as int32;
         var x: int64 = 0;
         while (x < 32) {
-            let a = sheet.rgba[i+3] as int64;
+            const a = sheet.rgba[i+3] as int64;
             if (a > 0) {
                 frame.FillRectAlpha(img,left+x*scale,top+y*scale,scale,scale,
                     sheet.rgba[i] as int64,sheet.rgba[i+1] as int64,sheet.rgba[i+2] as int64,
@@ -56,21 +56,21 @@ fn Cell(img: frame.Image, sheet: art.Bitmap, index: int64, center: int64,
 pub fn Draw(img: frame.Image, kit: Kit, s: game.State,
             px: int64, py: int64, hx: int64, hy: int64, landAge: int64) {
     if (s.dashTicks > 0) {
-        let age = game.DashTime-s.dashTicks;
-        let trail = Math.Imin(118,(age+1)*26);
+        const age = game.DashTime-s.dashTicks;
+        const trail = Math.Imin(118,(age+1)*26);
         Cell(img,kit.smoke,age*8/game.DashTime,px-s.face*trail,py+2,2,146);
     } else if (s.ground < 0 && s.spent && s.jumpRise && s.vy > 9 && s.vy <= 39) {
         // The second jump rises by 39, 37, ... Q8. Invert the ascent to
         // keep the ripple at the launch height as the character lifts off.
-        let age = (39-s.vy)/2;
-        let steps = age+1;
-        let origin = py+steps*(40-steps)*86/256;
+        const age = (39-s.vy)/2;
+        const steps = age+1;
+        const origin = py+steps*(40-steps)*86/256;
         Cell(img,kit.pulse,age/2,px,origin+6,3,210);
     } else if (s.ground >= 0 && landAge >= 0 && landAge < 10) {
         Cell(img,kit.dust,landAge*7/10,px,py+3,3,167);
     }
     if (s.focusTicks > 0) {
-        let stage = (s.focusTicks-1)*8/game.FocusTime;
+        const stage = (s.focusTicks-1)*8/game.FocusTime;
         Cell(img,kit.heal,stage,px,py+8,3,104+stage*12);
     }
     // The blade is in the actor's animation. Only a successful contact

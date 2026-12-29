@@ -3,7 +3,7 @@ import gui;
 @Version("1")
 
 fn GL(name: string) -> ptr {
-    let proc = gui.gl_proc(name);
+    const proc = gui.gl_proc(name);
     if (Ptr.IsNull(proc)) { Panic("Lantern Vault requires OpenGL " + name); }
     return proc;
 }
@@ -16,20 +16,20 @@ pub class Screen {
     update: ptr;
 
     pub fn DrawIn(v: gui.Ui, pixels: bytes, x: int64, y: int64, w: int64, h: int64) {
-        let t = self.texture;
-        let limit = pixels.Len();
-        let bits = self.bits;
+        const t = self.texture;
+        const limit = pixels.Len();
+        const bits = self.bits;
         Assert(limit == t.width * t.height * 4 && limit % 16 == 0);
         // Native indirect calls take raw pointers. Copy four RGBA8 pixels
         // per checked vector load into our reusable OpenGL upload buffer.
         var i: int32 = 0;
         while (i < limit) {
-            let packed = Simd.Load(pixels, i);
+            const packed = Simd.Load(pixels, i);
             // The low word of each pair must be unsigned before widening.
-            let a = Simd.Lane(packed, 0) as uint32;
-            let b = Simd.Lane(packed, 1) as int64;
-            let c = Simd.Lane(packed, 2) as uint32;
-            let d = Simd.Lane(packed, 3) as int64;
+            const a = Simd.Lane(packed, 0) as uint32;
+            const b = Simd.Lane(packed, 1) as int64;
+            const c = Simd.Lane(packed, 2) as uint32;
+            const d = Simd.Lane(packed, 3) as int64;
             Ptr.StoreI64(Ptr.Add(bits, i), (a as int64) + b * 4294967296);
             Ptr.StoreI64(Ptr.Add(bits, i + 8), (c as int64) + d * 4294967296);
             i += 16;
@@ -44,7 +44,7 @@ pub class Screen {
     }
 
     pub fn Draw(v: gui.Ui, pixels: bytes) {
-        let t = self.texture;
+        const t = self.texture;
         var w = v.width;
         var h = w*t.height/t.width;
         if (h > v.height) { h = v.height; w = h*t.width/t.height; }
@@ -54,25 +54,25 @@ pub class Screen {
     // Smoke mode only. Read the centre scanline before swapping. At integer
     // scale compare every RGBA sample with the top-down software frame.
     pub fn CheckFrame(v: gui.Ui, pixels: bytes) -> int64 {
-        let row = Ptr.Alloc(4 * v.width);
-        let w = self.texture.width;
-        let h = self.texture.height;
-        let scale = v.width / w;
-        let integer = scale > 0 && scale * w == v.width && scale * h == v.height;
-        let y = v.height / 2;
+        const row = Ptr.Alloc(4 * v.width);
+        const w = self.texture.width;
+        const h = self.texture.height;
+        const scale = v.width / w;
+        const integer = scale > 0 && scale * w == v.width && scale * h == v.height;
+        const y = v.height / 2;
         Ptr.CallVoid(GL("glReadPixels"), 0, y, v.width, 1, 6408, 5121, row);
         var i: int64 = 0;
         var changes: int64 = 0;
         while (i < v.width) {
-            let pixel = Ptr.Add(row, i * 4);
+            const pixel = Ptr.Add(row, i * 4);
             if (Ptr.LoadI32(pixel) != Ptr.LoadI32(row)) { changes += 1; }
             if (integer) {
-                let index = (v.height - 1 - y) / scale * w + i / scale;
-                let src = 4 * index;
+                const index = (v.height - 1 - y) / scale * w + i / scale;
+                const src = 4 * index;
                 var c: int64 = 0;
                 while (c < 4) {
-                    let channel = src + c;
-                    let delta = Ptr.LoadU8(Ptr.Add(pixel, c)) - pixels[channel as int32];
+                    const channel = src + c;
+                    const delta = Ptr.LoadU8(Ptr.Add(pixel, c)) - pixels[channel as int32];
                     Assert(delta >= -1 && delta <= 1);
                     c += 1;
                 }
@@ -92,8 +92,8 @@ pub class Screen {
 
 pub fn Open(v: gui.Ui, width: int64, height: int64) -> Screen {
     Assert(gui.activate(v));
-    let t = gui.blank();
-    let bits = Ptr.Alloc(width * height * 4);
+    const t = gui.blank();
+    const bits = Ptr.Alloc(width * height * 4);
     Assert(!Ptr.IsNull(bits));
     Ptr.CallVoid(GL("glGenTextures"), 1, bits);
     t.image.id = Ptr.LoadI32(bits);
@@ -103,7 +103,7 @@ pub fn Open(v: gui.Ui, width: int64, height: int64) -> Screen {
     t.height = height;
     t.image.w = width;
     t.image.h = height;
-    let bind = GL("glBindTexture");
+    const bind = GL("glBindTexture");
     Ptr.CallVoid(bind, 3553, t.image.id);
     Ptr.CallVoid(GL("glTexImage2D"), 3553, 0, 6408, width, height, 0, 6408, 5121, Ptr.Null());
     Assert(Ptr.CallI32(GL("glGetError")) == 0);

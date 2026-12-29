@@ -5,7 +5,7 @@ import "../src/Route.wang" as route;
 
 // The ring contains snapshots, never references to the editable current state.
 // A new action after seeking creates a new future without changing older ticks.
-pub let Capacity: int64 = 360;
+pub const Capacity: int64 = 360;
 
 pub class Session {
     state: game.State;
@@ -21,8 +21,8 @@ pub class Session {
     sound: bool;
 
     fn Record() {
-        let i = self.state.tick;
-        let slot = (i % Capacity) as int32;
+        const i = self.state.tick;
+        const slot = (i % Capacity) as int32;
         if (slot == self.tape.Len()) { self.tape.Push(game.Copy(self.state)); }
         else { self.tape.Set(slot,game.Copy(self.state)); }
         self.last = i;
@@ -30,8 +30,8 @@ pub class Session {
     }
 
     pub fn Reset(practice: bool, automatic: bool) {
-        let damage = self.state.damage;
-        let incoming = self.state.enemyDamage;
+        const damage = self.state.damage;
+        const incoming = self.state.enemyDamage;
         self.practice = practice;
         self.automatic = automatic;
         self.paused = false;
@@ -91,16 +91,16 @@ pub class Session {
         if (self.paused && !self.single) { return; }
         self.single = false;
         if (self.state.won) { self.paused = true; return; }
-        let manual = dx != 0 || jump || attack || dash || focus;
+        const manual = dx != 0 || jump || attack || dash || focus;
         if (manual) { self.automatic = false; }
         if (self.state.tick < self.last && !manual) {
             self.state = game.Copy(self.tape.Get(((self.state.tick+1)%Capacity) as int32));
         } else {
-            let deaths = self.state.deaths;
+            const deaths = self.state.deaths;
             if (self.automatic) { self.state = route.Next(self.state); }
             else { self.state = game.StepHeld(self.state,dx,jump,attack,aim,dash,focus,jumpHeld); }
             if (self.practice && self.state.deaths > deaths) {
-                let next = game.Arena();
+                const next = game.Arena();
                 next.tick = self.state.tick;
                 next.deaths = self.state.deaths;
                 next.damage = self.state.damage;
@@ -114,7 +114,7 @@ pub class Session {
 }
 
 pub fn New() -> Session {
-    let session = new Session { state:game.Arena(), tape:List.New(), first:0, last:0,
+    const session = new Session { state:game.Arena(), tape:List.New(), first:0, last:0,
         paused:true, slow:false, boxes:false, practice:true, automatic:false, single:false, sound:false };
     session.Reset(true,false);
     session.paused = true;

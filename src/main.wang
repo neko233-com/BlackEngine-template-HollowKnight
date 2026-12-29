@@ -7,10 +7,10 @@ import "World.wang" as game;
 @Version("1")
 
 fn Shot(v: art.View, s: game.State, name: string) -> int64 {
-    let path = "build/shots/{name}.png";
-    let state = game.Hash(s);
+    const path = "build/shots/{name}.png";
+    const state = game.Hash(s);
     art.Draw(v, s, 1.0);
-    let hash = proof.Save(v.img, path);
+    const hash = proof.Save(v.img, path);
     art.Draw(v, s, 1.0);
     proof.CheckRepeat(v.img, path, hash);
     Assert(game.Hash(s) == state);
@@ -19,9 +19,9 @@ fn Shot(v: art.View, s: game.State, name: string) -> int64 {
 
 fn main() {
     proof.CheckScene();
-    let view = art.New();
+    const view = art.New();
     var s = game.New();
-    let start = Shot(view, s, "Start");
+    const start = Shot(view, s, "Start");
     var wing: int64 = 0;
     var leap: int64 = 0;
     var strike: int64 = 0;
@@ -49,9 +49,9 @@ fn main() {
             strike = Shot(view, s, "Strike");
         }
     }
-    let state = game.Hash(s);
+    const state = game.Hash(s);
     Assert(s.won && s.ground == 4 && state == route.StateGoal && trace == route.TraceGoal);
-    let beacon = Shot(view, s, "Beacon");
+    const beacon = Shot(view, s, "Beacon");
     Assert(leap != start && leap != wing && leap != strike && leap != beacon);
     Assert(start != wing && start != strike && start != beacon &&
            wing != strike && wing != beacon && strike != beacon);

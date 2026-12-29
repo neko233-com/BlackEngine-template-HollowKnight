@@ -8,7 +8,7 @@
 
 ## 打开战斗编辑器
 
-准备 PowerShell 7.7+、支持 OpenGL 的桌面和本机 [Wang](https://github.com/neko233-com/wang) release 编译器。把 [BlackEngine](https://github.com/neko233-com/BlackEngine) 放在本仓同级目录。启动脚本会在 `../wang/target/release/` 找编译器，也可以用 `WANG_EXE` 指定可执行文件的绝对路径。
+准备 PowerShell 7.7+、支持 OpenGL 的桌面和本机 [Wang](https://github.com/neko233-com/wang) release 编译器。把 [BlackEngine](https://github.com/neko233-com/BlackEngine) 放在本仓同级目录。启动脚本从 PATH 查找全局 Wang，也可以用 `WANG_EXE` 指定可执行文件的绝对路径。
 
 首次在本仓根目录运行下面的命令。`-Prepare` 会下载并核验 [wang-gui v0.4.0](window/wang.lock)。
 

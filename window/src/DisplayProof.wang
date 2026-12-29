@@ -10,11 +10,11 @@ import "Screen.wang" as screen;
 
 // Feed the same Ui.key field as gui.poll. No OS events are injected.
 fn main() {
-    let args = Os.Args();
-    let audible = args.Len() == 1 && args.Get(0) == "--sound";
+    const args = Os.Args();
+    const audible = args.Len() == 1 && args.Get(0) == "--sound";
     Assert(args.Len() == 0 || audible);
     sound.CheckClips();
-    let silent = sound.Open(false);
+    const silent = sound.Open(false);
     silent.Mute(false);
     silent.Play(sound.Swing);
     Assert(silent.muted && !silent.ready && !silent.Playing(sound.Swing));
@@ -22,8 +22,8 @@ fn main() {
     Io.Println("5 PCM clips and disabled output ok");
     if (audible) { CheckAudio(); return; }
 
-    let v = gui.window("Lantern Vault  /  Display check", 1280, 720);
-    let c = input.New(v);
+    const v = gui.window("Lantern Vault  /  Display check", 1280, 720);
+    const c = input.New(v);
     var wait: int64 = 0;
     while (wait < 150 && !c.active) {
         gui.poll(v);
@@ -34,12 +34,12 @@ fn main() {
         Time.SleepMs(10);
     }
     Assert(c.active);
-    let start = game.New();
+    const start = game.New();
     v.key = 65; c.Read(v); Assert(c.dx == -1);
-    let left = game.Step(start, c.dx, c.Jump(), c.Attack(), c.Aim(), c.Dash(), c.Focus());
+    const left = game.Step(start, c.dx, c.Jump(), c.Attack(), c.Aim(), c.Dash(), c.Focus());
     Assert(left.x < start.x);
     v.key = 68; c.Read(v); Assert(c.dx == 1);
-    let back = game.Step(left, c.dx, c.Jump(), c.Attack(), c.Aim(), c.Dash(), c.Focus());
+    const back = game.Step(left, c.dx, c.Jump(), c.Attack(), c.Aim(), c.Dash(), c.Focus());
     Assert(back.x == start.x && back.z == start.z);
     v.key = 37; c.Read(v); Assert(c.dx == -1);
     v.key = 39; c.Read(v); Assert(c.dx == 1);
@@ -50,21 +50,21 @@ fn main() {
     Assert(!c.Jump() && !c.Attack() && !c.Restart() && !c.Quit());
     v.key = 32; c.Read(v); c.Read(v);
     Assert(c.JumpHeld());
-    let airborne = game.StepHeld(back, c.dx, c.Jump(), c.Attack(), c.Aim(), c.Dash(), c.Focus(), c.JumpHeld());
+    const airborne = game.StepHeld(back, c.dx, c.Jump(), c.Attack(), c.Aim(), c.Dash(), c.Focus(), c.JumpHeld());
     Assert(airborne.y > back.y && airborne.ground == -1 && !c.Jump());
     c.Read(v);
     Assert(!c.Jump());
     v.key = 74; c.Read(v);
     v.key = 83; c.Read(v);
     Assert(!c.JumpHeld());
-    let attack = game.Step(airborne, c.dx, c.Jump(), c.Attack(), c.Aim(), c.Dash(), c.Focus());
+    const attack = game.Step(airborne, c.dx, c.Jump(), c.Attack(), c.Aim(), c.Dash(), c.Focus());
     Assert(attack.windup > 0 && attack.slashDir == -1 && !c.Attack());
     v.key = 74; c.Read(v);
     v.key = 38; c.Read(v);
-    let upper = game.Step(start, c.dx, c.Jump(), c.Attack(), c.Aim(), c.Dash(), c.Focus());
+    const upper = game.Step(start, c.dx, c.Jump(), c.Attack(), c.Aim(), c.Dash(), c.Focus());
     Assert(upper.slashDir == 1);
     v.key = 75; c.Read(v); c.Read(v);
-    let dash = game.Step(start, c.dx, c.Jump(), c.Attack(), c.Aim(), c.Dash(), c.Focus());
+    const dash = game.Step(start, c.dx, c.Jump(), c.Attack(), c.Aim(), c.Dash(), c.Focus());
     Assert(dash.dashTicks > 0 && !c.Dash());
     v.key = 76; c.Read(v); Assert(c.Focus() && c.Focus() && c.Aim() == 0);
     var injured = game.New();
@@ -88,7 +88,7 @@ fn main() {
     v.key = 84; c.Read(v);
     v.key = 77; c.Read(v);
     v.key = 82; c.Read(v);
-    let width = v.width;
+    const width = v.width;
     v.width = 0; c.Read(v);
     Assert(!c.active && !c.Restart() && !c.Dash() && !c.Pause() && !c.NextFrame());
     Assert(!c.Arena() && !c.Boxes() && !c.Mute() && !c.Focus() && c.Aim() == 0);
@@ -105,19 +105,19 @@ fn main() {
 }
 
 fn Measure(v: gui.Ui, width: int64, height: int64) {
-    let count = 4 * width * height;
-    let pixels = Bytes.New(count as int32);
+    const count = 4 * width * height;
+    const pixels = Bytes.New(count as int32);
     var i: int64 = 0;
     while (i < width * height) {
-        let dst = i * 4;
-        let offset = dst as int32;
+        const dst = i * 4;
+        const offset = dst as int32;
         pixels[offset] = (i % 256) as int32;
         pixels[offset + 1] = (i % 128) as int32;
         pixels[offset + 2] = ((i / width) % 256) as int32;
         pixels[offset + 3] = 255;
         i += 1;
     }
-    let monitor = screen.Open(v, width, height);
+    const monitor = screen.Open(v, width, height);
     var frames: int64 = 0;
     var elapsed: int64 = 0;
     var read: int64 = 0;
@@ -127,30 +127,30 @@ fn Measure(v: gui.Ui, width: int64, height: int64) {
         pixels[0] = frames as int32;
         // CPU time for staging, texture upload and draw submission.
         // Exclude swap, software game rendering and readback.
-        let start = gui.micros();
+        const start = gui.micros();
         monitor.Draw(v, pixels);
-        let us = gui.micros() - start;
+        const us = gui.micros() - start;
         if (frames >= 6) { elapsed += us; }
         if (frames == 35) { read = monitor.CheckFrame(v, pixels); }
         gui.present(v);
         frames += 1;
     }
     monitor.Close(v);
-    let mean = elapsed / 30;
+    const mean = elapsed / 30;
     Io.Println("frame={width}x{height} samples=30 meanSubmitUs={mean} scanlineChanges={read}");
 }
 
 fn CheckAudio() {
-    let v = gui.window("Lantern Vault  /  Audio check", 640, 360);
-    let bank = sound.Open(true);
+    const v = gui.window("Lantern Vault  /  Audio check", 640, 360);
+    const bank = sound.Open(true);
     Assert(bank.ready && !bank.muted);
     Io.Println("NSSound clips ready");
     var id: int64 = 0;
     var peak: int64 = 0;
     while (id <= sound.Charge) {
-        let start = gui.micros();
+        const start = gui.micros();
         bank.Play(id);
-        let time = gui.micros() - start;
+        const time = gui.micros() - start;
         if (time > peak) { peak = time; }
         if (!Drain(bank, v)) {
             bank.Close();
@@ -175,7 +175,7 @@ fn CheckAudio() {
 
 // Diagnostic only. The player never waits for audio.
 fn Drain(bank: sound.Bank, v: gui.Ui) -> bool {
-    let start = gui.micros();
+    const start = gui.micros();
     while (bank.Pending() != 0 && gui.micros() - start < 3500000) { gui.poll(v); Time.SleepMs(1); }
     return bank.Pending() == 0;
 }

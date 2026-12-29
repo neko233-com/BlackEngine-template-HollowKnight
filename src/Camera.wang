@@ -5,14 +5,14 @@
 // Both ends join a stationary shot with zero slope. Round only at the end
 // so subpixel world motion is not quantized twice.
 fn Travel(x: int64, span: int64, start: int64, stop: int64, distance: int64) -> int64 {
-    let area = 2*span-start-stop;
+    const area = 2*span-start-stop;
     if (x < start) {
-        let scale = area*start;
+        const scale = area*start;
         return (distance*x*x + scale/2)/scale;
     }
-    let left = span-x;
+    const left = span-x;
     if (left < stop) {
-        let scale = area*stop;
+        const scale = area*stop;
         return distance-(distance*left*left + scale/2)/scale;
     }
     return (distance*(2*x-start)+area/2)/area;
@@ -30,7 +30,7 @@ pub fn Track(x: int64) -> int64 {
 }
 
 fn Ease(x: int64, span: int64, height: int64) -> int64 {
-    let scale = span*span*span;
+    const scale = span*span*span;
     return (height*x*x*(3*span-2*x)+scale/2)/scale;
 }
 
@@ -47,10 +47,10 @@ pub fn Lift(x: int64) -> int64 {
 // approach the top 179 px. Aim for 154 px until the art runs out at
 // 115 px of lift (145 px of clearance at the theoretical 1440 Q8 apex).
 pub fn LiftAt(x: int64, y: int64) -> int64 {
-    let base = Lift(x);
+    const base = Lift(x);
     if (base == 115 || y < 990) { return base; }
     if (y >= 1440) { return 115; }
-    let gap = y*86/256 - base - 334;
+    const gap = y*86/256 - base - 334;
     if (gap <= 0) { return base; }
     var target = base+gap-25;
     if (gap < 50) { target = base+(gap*gap+50)/100; }

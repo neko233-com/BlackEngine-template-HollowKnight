@@ -8,7 +8,7 @@ You start within striking distance of the Watcher. In the combat editor, press *
 
 ## Open the editor
 
-You'll need PowerShell 7.7 or later, a desktop with OpenGL, and a native release build of [Wang](https://github.com/neko233-com/wang). Put [BlackEngine](https://github.com/neko233-com/BlackEngine) beside this project. The launcher looks for the compiler in `../wang/target/release/`. To choose another build, set `WANG_EXE` to the executable's absolute path.
+You'll need PowerShell 7.7 or later, a desktop with OpenGL, and a native release build of [Wang](https://github.com/neko233-com/wang). Put [BlackEngine](https://github.com/neko233-com/BlackEngine) beside this project. The launcher looks up the global Wang compiler on PATH. To choose another build, set `WANG_EXE` to the executable's absolute path.
 
 Run this from the project root the first time. `-Prepare` fetches and verifies the [pinned version of wang-gui](window/wang.lock).
 

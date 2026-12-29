@@ -6,7 +6,7 @@ import "Frame.wang" as frame;
 // Font data under SIL OFL 1.1 (assets/type/OFL.txt). See docs/Type.md.
 // U+0020..U+007E in order, 16 glyphs per line. Each base-32 digit encodes
 // a row of five pixels, most significant bit on the left, top row first.
-let Rows: string =
+const Rows: string =
     "00000004444404AA00000AAVAVAA4FKE5U4PQ444BJCIICLID44000002488842842224804LEL40004E4000000048000E000000000401248G0" +
     "EHJLPHE4C4444EEH1248VEH161HE26AIV22VGU11HE68GUHHEV124888EHHEHHEEHHF11E00400400040048024842000E0E000842480EH12404" +
     "EHNLNGEEHHVHHHUHHUHHUFGGGGGFUHHHHHUVGGUGGVVGGUGGGFGGJHHEHHHVHHHV44444V72222ICHIKOKIHGGGGGGVHRLLHHHHHPLJHHEHHHHHE" +
@@ -17,10 +17,10 @@ let Rows: string =
 fn Glyph(img: frame.Image, x: int64, y: int64, rows: bytes, offset: int32, opacity: int64, shade: bool) {
     var row: int32 = 0;
     while (row < 7) {
-        let digit = rows[offset+row] as int32;
+        const digit = rows[offset+row] as int32;
         var bits = digit-48;
         if (digit >= 65) { bits = digit-55; }
-        let py = y+(row as int64)*2;
+        const py = y+(row as int64)*2;
         var px = x+8;
         while (bits > 0) {
             if (bits%2 == 1) {
@@ -36,8 +36,8 @@ fn Glyph(img: frame.Image, x: int64, y: int64, rows: bytes, offset: int32, opaci
 
 pub fn Label(img: frame.Image, x: int64, y: int64, text: string, opacity: int64) {
     if (opacity <= 0 || text.Len() == 0) { return; }
-    let rows = Rows.AsBytes();
-    let chars = text.AsBytes();
+    const rows = Rows.AsBytes();
+    const chars = text.AsBytes();
     var i: int32 = 0;
     var left = x;
     while (i < chars.Len()) {
@@ -46,7 +46,7 @@ pub fn Label(img: frame.Image, x: int64, y: int64, text: string, opacity: int64)
         if (code >= 128 && code < 192) { continue; }
         if (code < 32 || code > 126) { code = 63; }
         if (code != 32) {
-            let offset = (code-32)*7;
+            const offset = (code-32)*7;
             Glyph(img,left,y,rows,offset,opacity,true);
             Glyph(img,left,y,rows,offset,opacity,false);
         }
