@@ -1,4 +1,4 @@
-import "Map.wang" as level;
+import "Map.wang" as Level;
 
 @Version("1")
 
@@ -64,7 +64,7 @@ pub class State {
     // rest, or stagger. A committed dive cannot be repeatedly interrupted.
     fn Warden() {
         if (self.defeated) { return; }
-        const ledge = level.At(3);
+        const ledge = Level.At(3);
         const target = self.x >= ledge.x - ledge.hx - 64 &&
             self.x <= ledge.x + ledge.hx + 64 && self.y >= ledge.y - 96;
         self.enemyTimer = Dec(self.enemyTimer);
@@ -89,7 +89,7 @@ pub class State {
             self.SetEnemy(0, 0);
         }
         self.enemyX = Clamp(self.enemyX, ledge.x - ledge.hx + 104, ledge.x + ledge.hx - 104);
-        self.enemyZ = level.Depth(self.enemyX);
+        self.enemyZ = Level.Depth(self.enemyX);
     }
 
     fn Queue(jump: bool, attack: bool, aim: int64, dash: bool) {
@@ -178,7 +178,7 @@ pub class State {
             self.jumpRise = false;
         }
         // Difference of endpoints preserves independent depth offsets.
-        const before = level.Depth(self.x);
+        const before = Level.Depth(self.x);
         if (self.dashTicks > 0) {
             self.x += self.face * 76;
             self.vy = 0;
@@ -189,7 +189,7 @@ pub class State {
             // Jump displacements 39, 37, ... rise 400 in 20 ticks.
             if (self.ground >= 0) { self.vy = -1; } else { self.vy -= 2; }
         }
-        self.z += level.Depth(self.x) - before;
+        self.z += Level.Depth(self.x) - before;
         const top = self.y;
         self.y += self.vy;
         self.ground = -1;
@@ -197,8 +197,8 @@ pub class State {
         self.jumpRise = false;
         // One-way tops, highest plane first with stable id tie breaking.
         var id: int64 = 0;
-        while (id < level.Count()) {
-            const p = level.At(id);
+        while (id < Level.Count()) {
+            const p = Level.At(id);
             if (top >= p.y && self.y <= p.y && (self.ground < 0 || self.y < p.y) &&
                 self.x >= p.x - p.hx && self.x <= p.x + p.hx &&
                 self.z >= p.z - p.hz && self.z <= p.z + p.hz) {
@@ -237,9 +237,9 @@ pub class State {
             self.recoil = -Sign(dx) * 15;
         }
         if (self.enemyPhase != 2 && (self.enemyPhase != 1 || self.enemyTimer > 14)) {
-            const p = level.At(3);
+            const p = Level.At(3);
             self.enemyX = Clamp(self.enemyX + Sign(dx) * 58, p.x - p.hx + 104, p.x + p.hx - 104);
-            self.enemyZ = level.Depth(self.enemyX);
+            self.enemyZ = Level.Depth(self.enemyX);
             self.SetEnemy(4, 7);
         }
     }
@@ -265,7 +265,7 @@ pub class State {
 
     fn Interact() {
         if (self.ground == 2 || self.ground == 4) {
-            const p = level.At(self.ground);
+            const p = Level.At(self.ground);
             if (Within(self.x - p.x, self.z - p.z, BeaconRadius)) {
                 if (self.ground == 2) { self.wing = true; }
                 if (self.ground == 4 && self.wing && self.defeated) { self.won = true; }
@@ -298,7 +298,7 @@ pub fn InContact(s: State, dx: int64, dy: int64, dz: int64) -> bool {
 }
 
 pub fn New() -> State {
-    const p = level.At(3);
+    const p = Level.At(3);
     return new State {
         tick: 0, x: 0, y: 0, z: 0, vy: 0, ground: 0, face: 1,
         coyote: 0, jumpRise: false,
@@ -308,7 +308,7 @@ pub fn New() -> State {
         windup: 0, slash: 0, recovery: 0, connected: false, slashDir: 0, slashFace: 1,
         dashTicks: 0, dashCooldown: 0, airDash: false,
         queuedAttack: 0, queuedAim: 0, queuedJump: 0, queuedDash: 0,
-        enemyX: p.x + 64, enemyY: p.y, enemyZ: level.Depth(p.x + 64),
+        enemyX: p.x + 64, enemyY: p.y, enemyZ: Level.Depth(p.x + 64),
         enemyHp: EnemyMaxHp, enemyPhase: 0, enemyTimer: 0, enemyFace: -1,
         hitFx: 0, hurtFx: 0, hitX: 0, hitY: 0
     };
@@ -320,7 +320,7 @@ pub fn Arena() -> State {
     s.ground = 3;
     s.x = s.enemyX - 416;
     s.y = s.enemyY;
-    s.z = level.Depth(s.x);
+    s.z = Level.Depth(s.x);
     return s;
 }
 

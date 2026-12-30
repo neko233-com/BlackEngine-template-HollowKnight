@@ -1,4 +1,4 @@
-import binary;
+import Binary;
 
 @Version("1")
 
@@ -42,7 +42,7 @@ pub class Image {
         while (y < self.h) {
             const from = ((y+y0)*sky.w+x0)*4;
             const to = y*self.w*4;
-            Assert(binary.copy(self.rgba,to as int32,sky.rgba,from as int32,count));
+            Assert(Binary.copy(self.rgba,to as int32,sky.rgba,from as int32,count));
             y += 1;
         }
     }
@@ -65,7 +65,7 @@ pub class Image {
                     var dst = ((y*self.w+x-x0)*4) as int32;
                     const n = ((right-x)*4) as int32;
                     if (layer.rgba[src+3] == 255) {
-                        Assert(binary.copy(self.rgba,dst,layer.rgba,src,n));
+                        Assert(Binary.copy(self.rgba,dst,layer.rgba,src,n));
                     } else {
                         const end = src+n;
                         while (src < end) {

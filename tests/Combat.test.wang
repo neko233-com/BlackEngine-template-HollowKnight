@@ -1,31 +1,31 @@
-import "../src/World.wang" as game;
-import "../src/Map.wang" as level;
+import "../src/World.wang" as Game;
+import "../src/Map.wang" as Level;
 
 @Version("1")
 
-fn Wait(start: game.State, ticks: int64) -> game.State {
-    var s = start;
+fn Wait(start: Game.State, ticks: int64) -> Game.State {
+    var s = Game.Copy(start);
     var i: int64 = 0;
     while (i < ticks) {
-        s = game.Step(s, 0, false, false, 0, false, false);
+        s = Game.Step(s, 0, false, false, 0, false, false);
         i += 1;
     }
     return s;
 }
 
-fn FirstHit(s: game.State, aim: int64) -> game.State {
-    return Wait(game.Step(s, 0, false, true, aim, false, false), 3);
+fn FirstHit(s: Game.State, aim: int64) -> Game.State {
+    return Wait(Game.Step(s, 0, false, true, aim, false, false), 3);
 }
 
 @Test
 fn ActiveFramesFreezeAndSingleHit() {
-    const s = game.Arena();
+    const s = Game.Arena();
     s.x = 1340;
-    s.z = level.Depth(s.x);
-    const start = game.Step(s, 0, false, true, 0, false, false);
+    s.z = Level.Depth(s.x);
+    const start = Game.Step(s, 0, false, true, 0, false, false);
     Assert(start.windup == 3 && start.slash == 0 && s.windup == 0);
     const ready = Wait(start, 2);
-    Assert(ready.windup == 1 && ready.enemyHp == game.EnemyMaxHp);
+    Assert(ready.windup == 1 && ready.enemyHp == Game.EnemyMaxHp);
     const hit = Wait(ready, 1);
     Assert(hit.slash == 5 && hit.connected && hit.enemyHp == 4 && hit.energy == 1);
     Assert(hit.enemyPhase == 4 && hit.freeze == 4 && hit.enemyX > s.enemyX);
@@ -38,68 +38,68 @@ fn ActiveFramesFreezeAndSingleHit() {
 
 @Test
 fn BufferedFollowUpRemembersAim() {
-    const first = FirstHit(game.New(), 0);
+    const first = FirstHit(Game.New(), 0);
     const tail = Wait(first, 10);
     Assert(tail.recovery == 5);
-    const press = game.Step(tail, 0, false, true, 1, false, false);
+    const press = Game.Step(tail, 0, false, true, 1, false, false);
     Assert(press.queuedAttack > 0 && press.windup == 0);
     const second = Wait(press, 4);
     Assert(second.windup == 3 && second.slashDir == 1 && second.queuedAttack == 0);
-    const early = game.Step(first, 0, false, true, 1, false, false);
+    const early = Game.Step(first, 0, false, true, 1, false, false);
     Assert(Wait(early, 15).windup == 0);
 }
 
 @Test
 fn DirectionDepthAndVerticalSeparation() {
-    const s = game.Arena();
+    const s = Game.Arena();
     s.face = -1;
-    Assert(FirstHit(s, 0).enemyHp == game.EnemyMaxHp);
+    Assert(FirstHit(s, 0).enemyHp == Game.EnemyMaxHp);
     s.face = 1;
     s.z = s.enemyZ + 480;
-    Assert(FirstHit(s, 0).enemyHp == game.EnemyMaxHp);
+    Assert(FirstHit(s, 0).enemyHp == Game.EnemyMaxHp);
     s.z = s.enemyZ;
     s.ground = -1;
     s.y = s.enemyY + 340;
-    Assert(FirstHit(s, 0).enemyHp == game.EnemyMaxHp);
+    Assert(FirstHit(s, 0).enemyHp == Game.EnemyMaxHp);
     s.x = s.enemyX - 184;
-    Assert(FirstHit(s, 1).enemyHp == game.EnemyMaxHp);
+    Assert(FirstHit(s, 1).enemyHp == Game.EnemyMaxHp);
     s.airDash = true;
     s.spent = true;
     const rebound = FirstHit(s, -1);
     Assert(rebound.enemyHp == 4 && rebound.vy > 0 && !rebound.spent && !rebound.airDash);
-    const rising = game.StepHeld(Wait(rebound, 4), 0, false, false, 0, false, false, false);
+    const rising = Game.StepHeld(Wait(rebound, 4), 0, false, false, 0, false, false, false);
     Assert(rising.vy == 32 && !rising.jumpRise && rising.coyote == 0);
-    const jump = game.Step(Wait(rebound, 4), 0, true, false, 0, false, false);
+    const jump = Game.Step(Wait(rebound, 4), 0, true, false, 0, false, false);
     Assert(jump.spent && jump.vy == 39);
 }
 
 @Test
 fn EnemyDiveAndCounterplay() {
-    const tell = Wait(game.Arena(), 1);
-    Assert(tell.enemyPhase == 1 && tell.enemyTimer == game.TellTime && tell.enemyFace == -1);
-    const dive = Wait(tell, game.TellTime);
+    const tell = Wait(Game.Arena(), 1);
+    Assert(tell.enemyPhase == 1 && tell.enemyTimer == Game.TellTime && tell.enemyFace == -1);
+    const dive = Wait(tell, Game.TellTime);
     Assert(dive.enemyPhase == 2 && dive.enemyY > dive.y && dive.enemyTimer == 11);
     const hit = Wait(dive, 6);
     Assert(hit.hp == 4 && hit.invuln > 0 && hit.hurtFx > 0);
     const safe = Wait(hit, 14);
     Assert(safe.hp == 4 && safe.invuln > 0 && safe.enemyPhase == 3);
-    const evade = game.Step(dive, 1, false, false, 0, true, false);
+    const evade = Game.Step(dive, 1, false, false, 0, true, false);
     const passed = Wait(evade, 10);
-    Assert(passed.hp == game.MaxHp && passed.x > passed.enemyX && passed.enemyPhase == 3);
+    Assert(passed.hp == Game.MaxHp && passed.x > passed.enemyX && passed.enemyPhase == 3);
     Assert(passed.dashTicks == 0 && passed.dashCooldown > 0);
-    Assert(game.Step(passed, -1, false, false, 0, true, false).dashTicks == 0);
+    Assert(Game.Step(passed, -1, false, false, 0, true, false).dashTicks == 0);
 }
 
 @Test
 fn AirDashRequiresLanding() {
-    const s = game.New();
+    const s = Game.New();
     s.ground = -1;
     s.y = 784;
-    const first = game.Step(s, 1, false, false, 0, true, false);
-    Assert(first.airDash && first.dashTicks == game.DashTime && first.y == s.y);
-    const air = Wait(first, game.DashDelay);
+    const first = Game.Step(s, 1, false, false, 0, true, false);
+    Assert(first.airDash && first.dashTicks == Game.DashTime && first.y == s.y);
+    const air = Wait(first, Game.DashDelay);
     Assert(air.ground < 0 && air.dashCooldown == 0);
-    const denied = game.Step(air, -1, false, false, 0, true, false);
+    const denied = Game.Step(air, -1, false, false, 0, true, false);
     Assert(denied.dashTicks == 0);
     const landed = Wait(denied, 16);
     Assert(landed.ground == 0 && !landed.airDash);
@@ -107,49 +107,49 @@ fn AirDashRequiresLanding() {
 
 @Test
 fn FocusRequiresContinuousQuietTime() {
-    var s = game.New();
+    var s = Game.New();
     s.hp = 3;
-    s.energy = game.FocusCost;
+    s.energy = Game.FocusCost;
     var i: int64 = 0;
-    while (i < game.FocusTime - 1) {
-        s = game.Step(s, 0, false, false, 0, false, true);
+    while (i < Game.FocusTime - 1) {
+        s = Game.Step(s, 0, false, false, 0, false, true);
         i += 1;
     }
-    Assert(s.hp == 3 && s.energy == game.FocusCost && s.focusTicks == game.FocusTime - 1);
-    const cancel = game.Step(s, 1, false, false, 0, false, true);
-    Assert(cancel.focusTicks == 0 && cancel.hp == 3 && cancel.energy == game.FocusCost);
-    const healed = game.Step(s, 0, false, false, 0, false, true);
+    Assert(s.hp == 3 && s.energy == Game.FocusCost && s.focusTicks == Game.FocusTime - 1);
+    const cancel = Game.Step(s, 1, false, false, 0, false, true);
+    Assert(cancel.focusTicks == 0 && cancel.hp == 3 && cancel.energy == Game.FocusCost);
+    const healed = Game.Step(s, 0, false, false, 0, false, true);
     Assert(healed.hp == 4 && healed.energy == 0 && healed.focusTicks == 0);
-    Assert(game.Step(healed, 0, false, false, 0, false, true).focusTicks == 0);
+    Assert(Game.Step(healed, 0, false, false, 0, false, true).focusTicks == 0);
 }
 
 @Test
 fn EditableDamageAndIndependentSnapshot() {
-    const s = game.Arena();
-    const copy = game.Copy(s);
+    const s = Game.Arena();
+    const copy = Game.Copy(s);
     copy.damage = 3;
-    Assert(s.damage == 1 && game.Hash(copy) != game.Hash(s));
+    Assert(s.damage == 1 && Game.Hash(copy) != Game.Hash(s));
     Assert(FirstHit(copy, 0).enemyHp == 2);
     copy.enemyDamage = 2;
     copy.x = copy.enemyX;
     copy.z = copy.enemyZ;
     const hurt = Wait(copy, 1);
     Assert(hurt.hp == 3 && hurt.invuln == 54 && hurt.deaths == 0);
-    const knock = game.StepHeld(Wait(hurt, 4), 0, false, false, 0, false, false, false);
+    const knock = Game.StepHeld(Wait(hurt, 4), 0, false, false, 0, false, false, false);
     Assert(knock.vy == 14 && !knock.jumpRise && knock.coyote == 0);
     copy.hp = 2;
     const dead = Wait(copy, 1);
     Assert(dead.deaths == 1 && dead.ground == 0 && dead.wing && dead.hp == 5);
-    Assert(dead.enemyDamage == 2 && dead.damage == 3 && dead.enemyHp == game.EnemyMaxHp);
+    Assert(dead.enemyDamage == 2 && dead.damage == 3 && dead.enemyHp == Game.EnemyMaxHp);
 }
 
 @Test
 fn AttackingInPlaceDoesNotClearArena() {
-    var s = game.Arena();
+    var s = Game.Arena();
     var i: int64 = 0;
     while (i < 200 && s.deaths == 0) {
-        s = game.Step(s, 0, false, i % 6 == 0, 0, false, false);
+        s = Game.Step(s, 0, false, i % 6 == 0, 0, false, false);
         i += 1;
     }
-    Assert(!s.defeated && (s.hp < game.MaxHp || s.deaths > 0));
+    Assert(!s.defeated && (s.hp < Game.MaxHp || s.deaths > 0));
 }

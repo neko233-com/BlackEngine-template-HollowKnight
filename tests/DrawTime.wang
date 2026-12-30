@@ -1,22 +1,22 @@
-import "../src/Render.wang" as art;
-import "../src/Route.wang" as route;
-import "../src/World.wang" as game;
+import "../src/Render.wang" as Art;
+import "../src/Route.wang" as Route;
+import "../src/World.wang" as Game;
 
 @Version("1")
 
 fn main() {
-    const v = art.New();
-    var s = game.New();
-    art.Draw(v,s,1.0);
+    const v = Art.New();
+    var s = Game.New();
+    Art.Draw(v,s,1.0);
     const start = Time.NowMs();
     var count: int64 = 0;
-    while (s.tick < route.TickGoal && !s.won) {
+    while (s.tick < Route.TickGoal && !s.won) {
         v.Remember(s);
-        s = route.Next(s);
-        if (s.tick%4 == 0) { art.Draw(v,s,1.0); count += 1; }
+        s = Route.Next(s);
+        if (s.tick%4 == 0) { Art.Draw(v,s,1.0); count += 1; }
     }
     const elapsed = Time.NowMs()-start;
-    Assert(s.won && game.Hash(s) == route.StateGoal);
+    Assert(s.won && Game.Hash(s) == Route.StateGoal);
     const us = elapsed*1000/count;
     Io.Println("samples={count} elapsedMs={elapsed} meanDrawUs={us}");
 }

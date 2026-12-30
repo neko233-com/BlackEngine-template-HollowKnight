@@ -1,35 +1,35 @@
-import "Frame.wang" as frame;
-import "CanvasAsset.wang" as art;
-import "World.wang" as game;
+import "Frame.wang" as Frame;
+import "CanvasAsset.wang" as Art;
+import "World.wang" as Game;
 
 @Version("1")
 
 pub class Cast {
-    idle: art.Bitmap;
-    run: art.Bitmap;
-    jump: art.Bitmap;
-    fall: art.Bitmap;
-    cut: art.Bitmap;
-    down: art.Bitmap;
-    up: art.Bitmap;
-    lift: art.Bitmap;
-    cleave: art.Bitmap;
-    hurt: art.Bitmap;
-    flight: art.Bitmap;
-    dive: art.Bitmap;
-    stagger: art.Bitmap;
-    death: art.Bitmap;
+    idle: Art.Bitmap;
+    run: Art.Bitmap;
+    jump: Art.Bitmap;
+    fall: Art.Bitmap;
+    cut: Art.Bitmap;
+    down: Art.Bitmap;
+    up: Art.Bitmap;
+    lift: Art.Bitmap;
+    cleave: Art.Bitmap;
+    hurt: Art.Bitmap;
+    flight: Art.Bitmap;
+    dive: Art.Bitmap;
+    stagger: Art.Bitmap;
+    death: Art.Bitmap;
 }
 
-fn Strip(path: string, size: int64, count: int64) -> art.Bitmap {
-    const bitmap = art.Load("assets/actors/"+path+".png");
+fn Strip(path: string, size: int64, count: int64) -> Art.Bitmap {
+    const bitmap = Art.Load("assets/actors/"+path+".png");
     if (bitmap.w != size*count || bitmap.h != size) { Panic("Unexpected animation strip: {path}"); }
     return bitmap;
 }
 
 // Rotate the original cut, including its translucent edges, once per load.
 // Every pixel maps to exactly one cell without resampling or generated art.
-fn QuarterTurn(strip: art.Bitmap, clockwise: bool) -> art.Bitmap {
+fn QuarterTurn(strip: Art.Bitmap, clockwise: bool) -> Art.Bitmap {
     const side = strip.h;
     const pixels = Bytes.New((side*side*4) as int32);
     var y: int64 = 0;
@@ -48,7 +48,7 @@ fn QuarterTurn(strip: art.Bitmap, clockwise: bool) -> art.Bitmap {
         }
         y += 1;
     }
-    return new art.Bitmap { w:side, h:side, rgba:pixels };
+    return new Art.Bitmap { w:side, h:side, rgba:pixels };
 }
 
 pub fn Load() -> Cast {
@@ -71,7 +71,7 @@ pub fn Load() -> Cast {
 
 // Strips share a square cell size. Keep the original padding so the feet
 // don't shift when a cape or blade reaches beyond the body.
-fn Paint(img: frame.Image, sheet: art.Bitmap, index: int64, x: int64, y: int64,
+fn Paint(img: Frame.Image, sheet: Art.Bitmap, index: int64, x: int64, y: int64,
          face: int64, scale: int64, originX: int64, originY: int64, opacity: int64, flash: int64) {
     const side = sheet.h;
     Assert(index >= 0 && (index+1)*side <= sheet.w);
@@ -113,7 +113,7 @@ fn Paint(img: frame.Image, sheet: art.Bitmap, index: int64, x: int64, y: int64,
                         g += (229-g)*flash/255;
                         b += (182-b)*flash/255;
                     }
-                    frame.FillRectAlpha(img,px,py,scale,scale,r,g,b,alpha*opacity/255);
+                    Frame.FillRectAlpha(img,px,py,scale,scale,r,g,b,alpha*opacity/255);
                 }
                 i += 4;
                 col += 1;
@@ -125,7 +125,7 @@ fn Paint(img: frame.Image, sheet: art.Bitmap, index: int64, x: int64, y: int64,
 
 // InSwing allows either side of a vertical attack. Lean towards the
 // recorded contact point on impact, including a hit behind slashFace.
-fn Vertical(img: frame.Image, cast: Cast, s: game.State, x: int64, y: int64) {
+fn Vertical(img: Frame.Image, cast: Cast, s: Game.State, x: int64, y: int64) {
     var face = s.slashFace;
     var reach: int64 = 0;
     var drop: int64 = 0;
@@ -145,7 +145,7 @@ fn Vertical(img: frame.Image, cast: Cast, s: game.State, x: int64, y: int64) {
     }
 }
 
-fn Swing(img: frame.Image, cast: Cast, s: game.State, x: int64, y: int64) {
+fn Swing(img: Frame.Image, cast: Cast, s: Game.State, x: int64, y: int64) {
     if (s.slash > 0 && s.slashDir != 0) {
         Vertical(img,cast,s,x,y);
         return;
@@ -168,14 +168,14 @@ fn Swing(img: frame.Image, cast: Cast, s: game.State, x: int64, y: int64) {
     Paint(img,strip,index,x,y,s.slashFace,3,81,101,255,0);
 }
 
-pub fn Player(img: frame.Image, cast: Cast, s: game.State, x: int64, y: int64, moving: bool) {
+pub fn Player(img: Frame.Image, cast: Cast, s: Game.State, x: int64, y: int64, moving: bool) {
     if (s.hurtFx > 8) {
         const age = 16-s.hurtFx;
         Paint(img,cast.hurt,age/3,x,y,s.face,3,81,101,255,Math.Imax(0,90-age*35));
         return;
     }
     if (s.dashTicks > 0) {
-        const age = game.DashTime-s.dashTicks;
+        const age = Game.DashTime-s.dashTicks;
         const index = 1+age/2+2*(age/4);
         if (age > 0) { Paint(img,cast.run,index,x-s.face*26,y,s.face,3,81,101,68,0); }
         Paint(img,cast.run,index,x,y,s.face,3,81,101,255,0);
@@ -200,12 +200,12 @@ pub fn Player(img: frame.Image, cast: Cast, s: game.State, x: int64, y: int64, m
 
 // The iris moves in the original strips. Anchor it to the light at
 // (x + 24*face, y - 64), including the transition from tell to dive.
-fn Eye(img: frame.Image, strip: art.Bitmap, index: int64, x: int64, y: int64,
+fn Eye(img: Frame.Image, strip: Art.Bitmap, index: int64, x: int64, y: int64,
        face: int64, irisX: int64, irisY: int64, flash: int64) {
     Paint(img,strip,index,x+face*22,y-66,face,4,irisX,irisY,255,flash);
 }
 
-pub fn Warden(img: frame.Image, cast: Cast, s: game.State, x: int64, y: int64) {
+pub fn Warden(img: Frame.Image, cast: Cast, s: Game.State, x: int64, y: int64) {
     const face = s.enemyFace;
     const timer = s.enemyTimer;
     if (s.defeated) {
@@ -223,7 +223,7 @@ pub fn Warden(img: frame.Image, cast: Cast, s: game.State, x: int64, y: int64) {
         if (age == 1) { index = 0; }
         Paint(img,cast.stagger,index,x,y,face,4,78,90,255,flash);
     } else if (s.enemyPhase == 1) {
-        const index = (game.TellTime-timer)*6/game.TellTime;
+        const index = (Game.TellTime-timer)*6/Game.TellTime;
         if (index == 0) { Eye(img,cast.dive,index,x,y,face,84,73,flash); }
         else if (index == 1) { Eye(img,cast.dive,index,x,y,face,83,72,flash); }
         else if (index == 5) { Eye(img,cast.dive,index,x,y,face,80,67,flash); }

@@ -1,6 +1,6 @@
-import "../src/Camera.wang" as camera;
-import "../src/Map.wang" as level;
-import "../src/World.wang" as game;
+import "../src/Camera.wang" as Camera;
+import "../src/Map.wang" as MapModule;
+import "../src/World.wang" as Game;
 
 @Version("1")
 
@@ -8,73 +8,73 @@ fn Pixels(q: int64) -> int64 { return q*86/256; }
 
 @Test
 fn HoldBothFightersDuringDash() {
-    const ledge = level.At(3);
+    const ledge = MapModule.At(3);
     const lo = ledge.x-ledge.hx-64;
     const hi = ledge.x+ledge.hx+64;
-    const shot = camera.Track(ledge.x);
+    const shot = Camera.Track(ledge.x);
     var x = lo;
     while (x <= hi) {
-        Assert(camera.Track(x) == shot && camera.Lift(x) == 115);
+        Assert(Camera.Track(x) == shot && Camera.Lift(x) == 115);
         const px = 640+Pixels(x)-shot;
         Assert(px >= 320 && px <= 960);
         x += 1;
     }
-    const beacon = 640+Pixels(level.At(4).x)-shot;
+    const beacon = 640+Pixels(MapModule.At(4).x)-shot;
     Assert(beacon+60 <= 1280);
-    const guardTop = 513+camera.Lift(lo)-Pixels(ledge.y+game.TellTime*10)-146;
+    const guardTop = 513+Camera.Lift(lo)-Pixels(ledge.y+Game.TellTime*10)-146;
     Assert(guardTop > 120);
 }
 
 @Test
 fn BothApproachesStayWithinTravelSpeed() {
     var x: int64 = -3200;
-    var pan = camera.Track(x);
-    var lift = camera.Lift(x);
+    var pan = Camera.Track(x);
+    var lift = Camera.Lift(x);
     while (x <= 3584) {
-        const u = camera.Track(x);
-        const v = camera.Lift(x);
+        const u = Camera.Track(x);
+        const v = Camera.Lift(x);
         Assert(u >= -568 && u <= 656 && v >= 0 && v <= 115);
         Assert(u >= pan && u-pan <= 1 && v >= lift && v-lift <= 1);
         // Walk and dash maxima include one pixel for final rounding.
-        Assert(camera.Track(x+24)-u <= 8 && camera.Track(x+76)-u <= 25);
-        Assert(camera.Lift(x+24)-v <= 4 && camera.Lift(x+76)-v <= 12);
+        Assert(Camera.Track(x+24)-u <= 8 && Camera.Track(x+76)-u <= 25);
+        Assert(Camera.Lift(x+24)-v <= 4 && Camera.Lift(x+76)-v <= 12);
         pan = u;
         lift = v;
         x += 1;
     }
-    Assert(camera.Track(-1000000) == -568 && camera.Lift(-1000000) == 0);
-    Assert(camera.Track(1000000) == 656 && camera.Lift(1000000) == 115);
+    Assert(Camera.Track(-1000000) == -568 && Camera.Lift(-1000000) == 0);
+    Assert(Camera.Track(1000000) == 656 && Camera.Lift(1000000) == 115);
 }
 
 @Test
 fn RouteLipsAndOpeningFit() {
     var id: int64 = 0;
-    while (id < level.Count()) {
-        const ledge = level.At(id);
+    while (id < MapModule.Count()) {
+        const ledge = MapModule.At(id);
         var side: int64 = -1;
         while (side <= 1) {
             const x = ledge.x+side*ledge.hx;
-            const px = 640+Pixels(x)-camera.Track(x);
-            const feet = 513+camera.Lift(x)-Pixels(ledge.y);
+            const px = 640+Pixels(x)-Camera.Track(x);
+            const feet = 513+Camera.Lift(x)-Pixels(ledge.y);
             Assert(px >= 150 && px <= 1130);
             Assert(feet >= 390 && feet <= 628);
             side += 1;
         }
         id += 1;
     }
-    Assert(640-camera.Track(0) >= 480);
-    Assert(camera.Lift(0) <= 12 && camera.LiftAt(0,800) == camera.Lift(0));
-    const wing = level.At(2);
-    Assert(640+Pixels(wing.x)-camera.Track(wing.x) >= 320);
+    Assert(640-Camera.Track(0) >= 480);
+    Assert(Camera.Lift(0) <= 12 && Camera.LiftAt(0,800) == Camera.Lift(0));
+    const wing = MapModule.At(2);
+    Assert(640+Pixels(wing.x)-Camera.Track(wing.x) >= 320);
 }
 
 @Test
 fn HeadroomOnReturnFromTheRidge() {
-    const ridge = level.At(3);
+    const ridge = MapModule.At(3);
     // Conservative envelope: spend the full coyote interval and dash
     // horizontally before both 20-tick ascents. Ignore gravity on the
     // approach to bound the maximum possible altitude from above.
-    const origin = ridge.x-ridge.hx-24*game.CoyoteTime-76*game.DashTime;
+    const origin = ridge.x-ridge.hx-24*Game.CoyoteTime-76*Game.DashTime;
     var t: int64 = 0;
     while (t <= 60) {
         var height = 40*t-t*t;
@@ -84,7 +84,7 @@ fn HeadroomOnReturnFromTheRidge() {
         }
         const x = origin-24*t;
         const altitude = ridge.y+height;
-        const foot = 513+camera.LiftAt(x,altitude)-Pixels(altitude);
+        const foot = 513+Camera.LiftAt(x,altitude)-Pixels(altitude);
         Assert(foot >= 145);
         if (628-Pixels(altitude) >= 154) { Assert(foot >= 154); }
         t += 1;
@@ -95,11 +95,11 @@ fn HeadroomOnReturnFromTheRidge() {
 fn OnlyHighJumpsOverrideTheRoute() {
     var x: int64 = -1024;
     while (x <= 1280) {
-        const base = camera.Lift(x);
+        const base = Camera.Lift(x);
         var prior = base;
         var y: int64 = 880;
         while (y <= 1480) {
-            const actual = camera.LiftAt(x,y);
+            const actual = Camera.LiftAt(x,y);
             if (513+base-Pixels(y) >= 179) { Assert(actual == base); }
             if (base == 115) { Assert(actual == base); }
             Assert(actual >= prior && actual <= 115 && actual-prior <= 5);

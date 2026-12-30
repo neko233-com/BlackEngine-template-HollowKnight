@@ -1,4 +1,4 @@
-import "World.wang" as game;
+import "World.wang" as Game;
 
 @Version("1")
 
@@ -9,12 +9,12 @@ pub const StrikeTick: int64 = 269;
 
 // Replay applies only input edges. Each tick index refers to the state
 // just before its input is consumed, including ticks spent in hit stop.
-pub fn Next(s: game.State) -> game.State {
+pub fn Next(s: Game.State) -> Game.State {
     const t = s.tick;
-    if (t < 108) { return game.Step(s, -1, t == 9 || t == 63, false, 0, false, false); }
+    if (t < 108) { return Game.Step(s, -1, t == 9 || t == 63, false, 0, false, false); }
     if (t < 265) {
         const jump = t == 114 || t == 168 || t == 216 || t == 236;
-        return game.Step(s, 1, jump, false, 0, false, false);
+        return Game.Step(s, 1, jump, false, 0, false, false);
     }
     // Cut on arrival, dash through the dive and turn to meet the guard.
     // Two downward strikes use the rebound to launch toward the beacon.
@@ -25,15 +25,15 @@ pub fn Next(s: game.State) -> game.State {
     var aim: int64 = 0;
     if (t == 322) { aim = 1; }
     if (t == 345 || t == 383) { aim = -1; }
-    return game.Step(s, dx, t == 332, cut, aim, t == 284, false);
+    return Game.Step(s, dx, t == 332, cut, aim, t == 284, false);
 }
 
-pub fn Until(tick: int64) -> game.State {
-    var s = game.New();
+pub fn Until(tick: int64) -> Game.State {
+    var s = Game.New();
     while (s.tick < tick && !s.won) { s = Next(s); }
     return s;
 }
 
-pub fn Trace(h: int64, s: game.State) -> int64 {
-    return (h * 65537 + game.Hash(s)) % 2147483647;
+pub fn Trace(h: int64, s: Game.State) -> int64 {
+    return (h * 65537 + Game.Hash(s)) % 2147483647;
 }

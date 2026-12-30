@@ -1,17 +1,17 @@
-import "../src/Frame.wang" as frame;
+import "../src/Frame.wang" as Frame;
 
 @Version("1")
 
 @Test
 fn CroppedRockRunsAndSoftEdges() {
-    const layer = frame.ImageNew(10,3);
+    const layer = Frame.ImageNew(10,3);
     // Transparent, solid, half-lit, solid and transparent on the same row.
-    frame.FillRect(layer,1,1,3,1,16,45,88);
-    frame.Blend(layer,4,1,200,80,10,128);
-    frame.FillRect(layer,5,1,4,1,180,30,2);
-    const spans = frame.Index(layer);
-    const dst = frame.ImageNew(6,2);
-    frame.FillRect(dst,0,0,6,2,40,60,100);
+    Frame.FillRect(layer,1,1,3,1,16,45,88);
+    Frame.Blend(layer,4,1,200,80,10,128);
+    Frame.FillRect(layer,5,1,4,1,180,30,2);
+    const spans = Frame.Index(layer);
+    const dst = Frame.ImageNew(6,2);
+    Frame.FillRect(dst,0,0,6,2,40,60,100);
     dst.Overlay(layer,spans,2,1);
     Assert(dst.rgba[0] == 16 && dst.rgba[4] == 16);
     Assert(dst.rgba[8] == 119 && dst.rgba[9] == 69 && dst.rgba[10] == 54);
@@ -23,11 +23,11 @@ fn CroppedRockRunsAndSoftEdges() {
 
 @Test
 fn BackplanePanKeepsRowsInOrder() {
-    const sky = frame.ImageNew(5,4);
-    frame.FillRect(sky,0,0,5,4,1,2,3);
-    frame.Plot(sky,2,2,33,44,55);
-    frame.Plot(sky,4,3,210,220,230);
-    const img = frame.ImageNew(3,2);
+    const sky = Frame.ImageNew(5,4);
+    Frame.FillRect(sky,0,0,5,4,1,2,3);
+    Frame.Plot(sky,2,2,33,44,55);
+    Frame.Plot(sky,4,3,210,220,230);
+    const img = Frame.ImageNew(3,2);
     img.Pan(sky,2,2);
     Assert(img.rgba[0] == 33 && img.rgba[1] == 44 && img.rgba[2] == 55);
     Assert(img.rgba[20] == 210 && img.rgba[22] == 230);

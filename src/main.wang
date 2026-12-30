@@ -1,38 +1,38 @@
 import "Logger.wang" as Logger;
-import "Proof.wang" as proof;
-import "Render.wang" as art;
-import "Route.wang" as route;
-import "World.wang" as game;
+import "Proof.wang" as Proof;
+import "Render.wang" as Art;
+import "Route.wang" as Route;
+import "World.wang" as Game;
 
 @Version("1")
 
-fn Shot(v: art.View, s: game.State, name: string) -> int64 {
+fn Shot(v: Art.View, s: Game.State, name: string) -> int64 {
     const path = "build/shots/{name}.png";
-    const state = game.Hash(s);
-    art.Draw(v, s, 1.0);
-    const hash = proof.Save(v.img, path);
-    art.Draw(v, s, 1.0);
-    proof.CheckRepeat(v.img, path, hash);
-    Assert(game.Hash(s) == state);
+    const state = Game.Hash(s);
+    Art.Draw(v, s, 1.0);
+    const hash = Proof.Save(v.img, path);
+    Art.Draw(v, s, 1.0);
+    Proof.CheckRepeat(v.img, path, hash);
+    Assert(Game.Hash(s) == state);
     return hash;
 }
 
 fn main() {
-    proof.CheckScene();
-    const view = art.New();
-    var s = game.New();
+    Proof.CheckScene();
+    const view = Art.New();
+    var s = Game.New();
     const start = Shot(view, s, "Start");
     var wing: int64 = 0;
     var leap: int64 = 0;
     var strike: int64 = 0;
     var trace: int64 = 0;
     var t: int64 = 0;
-    while (t < route.TickGoal) {
+    while (t < Route.TickGoal) {
         view.Remember(s);
-        s = route.Next(s);
+        s = Route.Next(s);
         t += 1;
         Assert(s.tick == t && s.deaths == 0);
-        trace = route.Trace(trace, s);
+        trace = Route.Trace(trace, s);
         if (t == 54) { Assert(s.ground == 1 && !s.wing); }
         if (t == 108) {
             Assert(s.ground == 2 && s.wing);
@@ -44,13 +44,13 @@ fn main() {
             Assert(s.y == 800 && s.spent && s.ground == -1);
             leap = Shot(view, s, "Leap");
         }
-        if (t == route.StrikeTick) {
+        if (t == Route.StrikeTick) {
             Assert(s.ground == 3 && s.enemyHp == 4 && s.slash > 0 && s.freeze == 4);
             strike = Shot(view, s, "Strike");
         }
     }
-    const state = game.Hash(s);
-    Assert(s.won && s.ground == 4 && state == route.StateGoal && trace == route.TraceGoal);
+    const state = Game.Hash(s);
+    Assert(s.won && s.ground == 4 && state == Route.StateGoal && trace == Route.TraceGoal);
     const beacon = Shot(view, s, "Beacon");
     Assert(leap != start && leap != wing && leap != strike && leap != beacon);
     Assert(start != wing && start != strike && start != beacon &&

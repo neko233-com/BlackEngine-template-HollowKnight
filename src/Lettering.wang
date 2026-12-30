@@ -1,4 +1,4 @@
-import "Frame.wang" as frame;
+import "Frame.wang" as Frame;
 
 @Version("1")
 
@@ -14,7 +14,7 @@ const Rows: string =
     "420000000E1FHFGGUHHHU00EGGGE11FHHHF00EHVGE688U88800FHF1EGGUHHHH40C444E206222CGGIKOKIC44444E00ALLLH00EHHHH00EHHHE" +
     "00UHUGG00FHF1100NOGGG00FGE1U44E444300HHHHE00HHHA400HHLLA00HA4AH00HHF1E00V248V688G8864444444C22122C009M000";
 
-fn Glyph(img: frame.Image, x: int64, y: int64, rows: bytes, offset: int32, opacity: int64, shade: bool) {
+fn Glyph(img: Frame.Image, x: int64, y: int64, rows: bytes, offset: int32, opacity: int64, shade: bool) {
     var row: int32 = 0;
     while (row < 7) {
         const digit = rows[offset+row] as int32;
@@ -24,8 +24,8 @@ fn Glyph(img: frame.Image, x: int64, y: int64, rows: bytes, offset: int32, opaci
         var px = x+8;
         while (bits > 0) {
             if (bits%2 == 1) {
-                if (shade) { frame.FillRectAlpha(img,px-1,py-1,4,5,4,14,26,opacity/2); }
-                else { frame.FillRectAlpha(img,px,py,2,2,243,247,236,opacity); }
+                if (shade) { Frame.FillRectAlpha(img,px-1,py-1,4,5,4,14,26,opacity/2); }
+                else { Frame.FillRectAlpha(img,px,py,2,2,243,247,236,opacity); }
             }
             px -= 2;
             bits /= 2;
@@ -34,7 +34,7 @@ fn Glyph(img: frame.Image, x: int64, y: int64, rows: bytes, offset: int32, opaci
     }
 }
 
-pub fn Label(img: frame.Image, x: int64, y: int64, text: string, opacity: int64) {
+pub fn Label(img: Frame.Image, x: int64, y: int64, text: string, opacity: int64) {
     if (opacity <= 0 || text.Len() == 0) { return; }
     const rows = Rows.AsBytes();
     const chars = text.AsBytes();

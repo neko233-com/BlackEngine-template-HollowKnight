@@ -1,8 +1,8 @@
-import "Frame.wang" as frame;
-import "Map.wang" as level;
-import checksum;
-import fs;
-import png;
+import "Frame.wang" as Frame;
+import "Map.wang" as Level;
+import Checksum;
+import FileSystem;
+import Png;
 
 @Version("1")
 
@@ -15,12 +15,12 @@ fn Axis(v: json, key: string) -> float64 {
 
 // Scene diagnostics only. The simulation reads integer ledges from Map.
 pub fn CheckScene() {
-    const scene = Json.Parse(fs.read_text("assets/main.scene"));
+    const scene = Json.Parse(FileSystem.read_text("assets/main.scene"));
     const nodes = Json.Get(scene, "nodes");
     Assert(Json.AsString(Json.Get(scene, "format")) == "be.scene/1");
-    Assert(Json.Type(nodes) == "array" && Json.Len(nodes) == level.Count() && level.Count() == 5);
+    Assert(Json.Type(nodes) == "array" && Json.Len(nodes) == Level.Count() && Level.Count() == 5);
     var id: int64 = 0;
-    while (id < level.Count()) {
+    while (id < Level.Count()) {
         const node = Json.Get(nodes, "[{id}]");
         const key = Json.Get(node, "id");
         Assert(Json.Type(key) == "int" && Json.AsI64(key) == id);
@@ -29,7 +29,7 @@ pub fn CheckScene() {
         const size = Json.Get(node, "scale");
         Assert(Json.Type(pos) == "array" && Json.Len(pos) == 3);
         Assert(Json.Type(size) == "array" && Json.Len(size) == 3);
-        const p = level.At(id);
+        const p = Level.At(id);
         const height = Axis(size, "[1]");
         const top = Axis(pos, "[1]") + height / 2.0;
         if (height <= 0.0 || top * 256.0 != p.y as float64 ||
@@ -43,10 +43,10 @@ pub fn CheckScene() {
     }
 }
 
-pub fn Save(img: frame.Image, path: string) -> int64 {
+pub fn Save(img: Frame.Image, path: string) -> int64 {
     const width = img.w as int32;
     const height = img.h as int32;
-    const limit = png.encoded_len_rgba8(width, height);
+    const limit = Png.encoded_len_rgba8(width, height);
     const rgba = img.rgba;
     var i: int32 = 0;
     var lit = false;
@@ -56,22 +56,22 @@ pub fn Save(img: frame.Image, path: string) -> int64 {
         i += 4;
     }
     if (!lit) { Panic("black frame {path}"); }
-    const encoded = png.encode_rgba8(rgba, 0, width, height, width * 4, limit);
+    const encoded = Png.encode_rgba8(rgba, 0, width, height, width * 4, limit);
     if (!encoded.ok || encoded.data.Len() != limit) { Panic("cannot encode {path}"); }
-    fs.write_byte_buf(path, encoded.data);
-    return checksum.crc32(rgba);
+    FileSystem.write_byte_buf(path, encoded.data);
+    return Checksum.crc32(rgba);
 }
 
 // Read the saved first pass and compare every channel with the second draw.
-pub fn CheckRepeat(img: frame.Image, path: string, hash: int64) {
-    const data = fs.read_byte_buf(path);
+pub fn CheckRepeat(img: Frame.Image, path: string, hash: int64) {
+    const data = FileSystem.read_byte_buf(path);
     const width = img.w as int32;
     const height = img.h as int32;
-    const limit = png.encoded_len_rgba8(width, height);
+    const limit = Png.encoded_len_rgba8(width, height);
     const count = width * height * 4;
-    const decoded = png.decode_rgba8(data, 0, data.Len(), limit, count);
+    const decoded = Png.decode_rgba8(data, 0, data.Len(), limit, count);
     if (!decoded.ok || decoded.width != width || decoded.height != height ||
-        decoded.data.Len() != count || checksum.crc32(decoded.data) != hash) {
+        decoded.data.Len() != count || Checksum.crc32(decoded.data) != hash) {
         Panic("PNG readback failed for {path}");
     }
     var src: int32 = 0;

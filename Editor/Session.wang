@@ -1,5 +1,5 @@
-import "../src/World.wang" as game;
-import "../src/Route.wang" as route;
+import "../src/World.wang" as Game;
+import "../src/Route.wang" as Route;
 
 @Version("1")
 
@@ -8,8 +8,8 @@ import "../src/Route.wang" as route;
 pub const Capacity: int64 = 360;
 
 pub class Session {
-    state: game.State;
-    tape: List<game.State>;
+    state: Game.State;
+    tape: List<Game.State>;
     first: int64;
     last: int64;
     paused: bool;
@@ -23,8 +23,8 @@ pub class Session {
     fn Record() {
         const i = self.state.tick;
         const slot = (i % Capacity) as int32;
-        if (slot == self.tape.Len()) { self.tape.Push(game.Copy(self.state)); }
-        else { self.tape.Set(slot,game.Copy(self.state)); }
+        if (slot == self.tape.Len()) { self.tape.Push(Game.Copy(self.state)); }
+        else { self.tape.Set(slot,Game.Copy(self.state)); }
         self.last = i;
         if (i-self.first >= Capacity) { self.first = i-Capacity+1; }
     }
@@ -36,8 +36,8 @@ pub class Session {
         self.automatic = automatic;
         self.paused = false;
         self.single = false;
-        if (practice) { self.state = game.Arena(); }
-        else { self.state = game.New(); }
+        if (practice) { self.state = Game.Arena(); }
+        else { self.state = Game.New(); }
         if (!automatic) {
             self.state.damage = damage;
             self.state.enemyDamage = incoming;
@@ -50,7 +50,7 @@ pub class Session {
         if (tick < self.first || tick > self.last) { return; }
         self.paused = true;
         self.single = false;
-        self.state = game.Copy(self.tape.Get((tick%Capacity) as int32));
+        self.state = Game.Copy(self.tape.Get((tick%Capacity) as int32));
     }
 
     fn Tune(outgoing: bool, change: int64) {
@@ -94,13 +94,13 @@ pub class Session {
         const manual = dx != 0 || jump || attack || dash || focus;
         if (manual) { self.automatic = false; }
         if (self.state.tick < self.last && !manual) {
-            self.state = game.Copy(self.tape.Get(((self.state.tick+1)%Capacity) as int32));
+            self.state = Game.Copy(self.tape.Get(((self.state.tick+1)%Capacity) as int32));
         } else {
             const deaths = self.state.deaths;
-            if (self.automatic) { self.state = route.Next(self.state); }
-            else { self.state = game.StepHeld(self.state,dx,jump,attack,aim,dash,focus,jumpHeld); }
+            if (self.automatic) { self.state = Route.Next(self.state); }
+            else { self.state = Game.StepHeld(self.state,dx,jump,attack,aim,dash,focus,jumpHeld); }
             if (self.practice && self.state.deaths > deaths) {
-                const next = game.Arena();
+                const next = Game.Arena();
                 next.tick = self.state.tick;
                 next.deaths = self.state.deaths;
                 next.damage = self.state.damage;
@@ -114,7 +114,7 @@ pub class Session {
 }
 
 pub fn New() -> Session {
-    const session = new Session { state:game.Arena(), tape:List.New(), first:0, last:0,
+    const session = new Session { state:Game.Arena(), tape:List.New(), first:0, last:0,
         paused:true, slow:false, boxes:false, practice:true, automatic:false, single:false, sound:false };
     session.Reset(true,false);
     session.paused = true;

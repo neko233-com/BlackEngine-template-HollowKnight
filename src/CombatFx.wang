@@ -1,21 +1,21 @@
-import "Frame.wang" as frame;
-import "CanvasAsset.wang" as art;
-import "World.wang" as game;
+import "Frame.wang" as Frame;
+import "CanvasAsset.wang" as Art;
+import "World.wang" as Game;
 
 @Version("1")
 
 // SpritePilot CC0 originals. See docs/Effects.md for strips and anchors.
 pub class Kit {
-    spark: art.Bitmap;
-    hurt: art.Bitmap;
-    dust: art.Bitmap;
-    smoke: art.Bitmap;
-    heal: art.Bitmap;
-    pulse: art.Bitmap;
+    spark: Art.Bitmap;
+    hurt: Art.Bitmap;
+    dust: Art.Bitmap;
+    smoke: Art.Bitmap;
+    heal: Art.Bitmap;
+    pulse: Art.Bitmap;
 }
 
-fn Strip(name: string, frames: int64) -> art.Bitmap {
-    const sheet = art.Load("assets/fx/{name}-32px_strip{frames}.png");
+fn Strip(name: string, frames: int64) -> Art.Bitmap {
+    const sheet = Art.Load("assets/fx/{name}-32px_strip{frames}.png");
     if (sheet.w != frames*32 || sheet.h != 32) { Panic("Invalid effect strip {name}"); }
     return sheet;
 }
@@ -30,7 +30,7 @@ pub fn Load() -> Kit {
 
 // The source retains its transparent padding. A pixel stays square, even
 // at the screen edges, and a transparent sample does not touch the scene.
-fn Cell(img: frame.Image, sheet: art.Bitmap, index: int64, center: int64,
+fn Cell(img: Frame.Image, sheet: Art.Bitmap, index: int64, center: int64,
         bottom: int64, scale: int64, opacity: int64) {
     Assert(index >= 0 && (index+1)*32 <= sheet.w);
     const left = center-16*scale;
@@ -42,7 +42,7 @@ fn Cell(img: frame.Image, sheet: art.Bitmap, index: int64, center: int64,
         while (x < 32) {
             const a = sheet.rgba[i+3] as int64;
             if (a > 0) {
-                frame.FillRectAlpha(img,left+x*scale,top+y*scale,scale,scale,
+                Frame.FillRectAlpha(img,left+x*scale,top+y*scale,scale,scale,
                     sheet.rgba[i] as int64,sheet.rgba[i+1] as int64,sheet.rgba[i+2] as int64,
                     a*opacity/255);
             }
@@ -53,12 +53,12 @@ fn Cell(img: frame.Image, sheet: art.Bitmap, index: int64, center: int64,
     }
 }
 
-pub fn Draw(img: frame.Image, kit: Kit, s: game.State,
+pub fn Draw(img: Frame.Image, kit: Kit, s: Game.State,
             px: int64, py: int64, hx: int64, hy: int64, landAge: int64) {
     if (s.dashTicks > 0) {
-        const age = game.DashTime-s.dashTicks;
+        const age = Game.DashTime-s.dashTicks;
         const trail = Math.Imin(118,(age+1)*26);
-        Cell(img,kit.smoke,age*8/game.DashTime,px-s.face*trail,py+2,2,146);
+        Cell(img,kit.smoke,age*8/Game.DashTime,px-s.face*trail,py+2,2,146);
     } else if (s.ground < 0 && s.spent && s.jumpRise && s.vy > 9 && s.vy <= 39) {
         // The second jump rises by 39, 37, ... Q8. Invert the ascent to
         // keep the ripple at the launch height as the character lifts off.
@@ -70,7 +70,7 @@ pub fn Draw(img: frame.Image, kit: Kit, s: game.State,
         Cell(img,kit.dust,landAge*7/10,px,py+3,3,167);
     }
     if (s.focusTicks > 0) {
-        const stage = (s.focusTicks-1)*8/game.FocusTime;
+        const stage = (s.focusTicks-1)*8/Game.FocusTime;
         Cell(img,kit.heal,stage,px,py+8,3,104+stage*12);
     }
     // The blade is in the actor's animation. Only a successful contact

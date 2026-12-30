@@ -1,29 +1,29 @@
-import "Frame.wang" as frame;
-import "CanvasAsset.wang" as art;
-import "World.wang" as game;
-import "Lettering.wang" as typeface;
+import "Frame.wang" as Frame;
+import "CanvasAsset.wang" as Art;
+import "World.wang" as Game;
+import "Lettering.wang" as Typeface;
 
 @Version("1")
 
 // Original sprites and licences are listed in docs/InterfaceArt.md.
 pub class Skin {
-    full: art.Bitmap;
-    empty: art.Bitmap;
-    flask: art.Bitmap;
-    skull: art.Bitmap;
-    health: art.Bitmap;
-    energy: art.Bitmap;
-    wing: art.Bitmap;
+    full: Art.Bitmap;
+    empty: Art.Bitmap;
+    flask: Art.Bitmap;
+    skull: Art.Bitmap;
+    health: Art.Bitmap;
+    energy: Art.Bitmap;
+    wing: Art.Bitmap;
 }
 
-fn Tile(name: string) -> art.Bitmap {
-    const tile = art.Load("assets/ui/{name}.png");
+fn Tile(name: string) -> Art.Bitmap {
+    const tile = Art.Load("assets/ui/{name}.png");
     Assert(tile.w == 16 && tile.h == 16);
     return tile;
 }
 
 pub fn Load() -> Skin {
-    const wing = art.Load("assets/ui/wing.png");
+    const wing = Art.Load("assets/ui/wing.png");
     Assert(wing.w == 64 && wing.h == 64);
     return new Skin {
         full: Tile("ui_heart_full"), empty: Tile("ui_heart_empty"),
@@ -33,7 +33,7 @@ pub fn Load() -> Skin {
 }
 
 // The source uses straight alpha. Frame handles clipping and compositing.
-fn Stamp(img: frame.Image, tile: art.Bitmap, x: int64, y: int64,
+fn Stamp(img: Frame.Image, tile: Art.Bitmap, x: int64, y: int64,
          left: int64, top: int64, width: int64, height: int64, scale: int64, opacity: int64) {
     var row: int64 = 0;
     while (row < height) {
@@ -42,7 +42,7 @@ fn Stamp(img: frame.Image, tile: art.Bitmap, x: int64, y: int64,
         while (col < width) {
             const alpha = tile.rgba[src+3] as int64;
             if (alpha > 0) {
-                frame.FillRectAlpha(img,x+col*scale,y+row*scale,scale,scale,
+                Frame.FillRectAlpha(img,x+col*scale,y+row*scale,scale,scale,
                     tile.rgba[src] as int64,tile.rgba[src+1] as int64,tile.rgba[src+2] as int64,
                     alpha*opacity/255);
             }
@@ -53,13 +53,13 @@ fn Stamp(img: frame.Image, tile: art.Bitmap, x: int64, y: int64,
     }
 }
 
-pub fn Wing(img: frame.Image, skin: Skin, x: int64, y: int64) {
+pub fn Wing(img: Frame.Image, skin: Skin, x: int64, y: int64) {
     // Upper-right variant, cropped to its alpha bounds and enlarged 3x.
     Stamp(img,skin.wing,x-33,y-31,37,6,22,21,3,255);
 }
 
 // Clip the source instead of interpolating the outline as a timer advances.
-fn Timer(img: frame.Image, skin: Skin, x: int64, y: int64, elapsed: int64, total: int64) {
+fn Timer(img: Frame.Image, skin: Skin, x: int64, y: int64, elapsed: int64, total: int64) {
     var i: int64 = 0;
     while (i < 8) {
         const at = x+i*10;
@@ -70,9 +70,9 @@ fn Timer(img: frame.Image, skin: Skin, x: int64, y: int64, elapsed: int64, total
     }
 }
 
-fn Vitals(img: frame.Image, s: game.State, skin: Skin) {
+fn Vitals(img: Frame.Image, s: Game.State, skin: Skin) {
     var i: int64 = 0;
-    while (i < game.MaxHp) {
+    while (i < Game.MaxHp) {
         var heart = skin.empty;
         if (i < s.hp) { heart = skin.full; }
         Stamp(img,heart,32+i*32,28,1,2,13,12,2,255);
@@ -81,37 +81,37 @@ fn Vitals(img: frame.Image, s: game.State, skin: Skin) {
 
     // Each gap marks one heal. Partially charged pairs remain countable.
     i = 0;
-    while (i < game.MaxEnergy) {
-        const x = 34+i*22+(i/game.FocusCost)*12;
+    while (i < Game.MaxEnergy) {
+        const x = 34+i*22+(i/Game.FocusCost)*12;
         var alpha: int64 = 105;
         if (i < s.energy) { alpha = 255; }
         Stamp(img,skin.energy,x,60,4,4,8,8,2,alpha);
         i += 1;
     }
-    if (s.focusTicks > 0 || (s.hp < game.MaxHp && s.energy >= game.FocusCost)) {
+    if (s.focusTicks > 0 || (s.hp < Game.MaxHp && s.energy >= Game.FocusCost)) {
         Stamp(img,skin.flask,34,86,4,4,8,11,2,255);
         if (s.focusTicks > 0) {
-            Timer(img,skin,60,94,s.focusTicks,game.FocusTime);
-        } else { typeface.Label(img,60,90,"Hold L to heal",245); }
+            Timer(img,skin,60,94,s.focusTicks,Game.FocusTime);
+        } else { Typeface.Label(img,60,90,"Hold L to heal",245); }
     }
     if (s.dashCooldown > 0 || s.airDash) {
-        typeface.Label(img,208,34,"K  Dash",160);
+        Typeface.Label(img,208,34,"K  Dash",160);
         if (s.dashCooldown > 0) {
-            Timer(img,skin,208,63,game.DashDelay-s.dashCooldown,game.DashDelay);
+            Timer(img,skin,208,63,Game.DashDelay-s.dashCooldown,Game.DashDelay);
         }
     } else if (s.wing && s.x >= 860 && !s.defeated) {
-        typeface.Label(img,208,34,"K  Dash",240);
+        Typeface.Label(img,208,34,"K  Dash",240);
     }
 }
 
-fn Boss(img: frame.Image, s: game.State, skin: Skin) {
+fn Boss(img: Frame.Image, s: Game.State, skin: Skin) {
     const center = img.w/2;
     const top = img.h-98;
     Stamp(img,skin.skull,center-94,top,5,7,6,6,3,255);
-    typeface.Label(img,center-64,top+2,"The Watcher",252);
-    const left = center-(game.EnemyMaxHp*56-4)/2;
+    Typeface.Label(img,center-64,top+2,"The Watcher",252);
+    const left = center-(Game.EnemyMaxHp*56-4)/2;
     var i: int64 = 0;
-    while (i < game.EnemyMaxHp) {
+    while (i < Game.EnemyMaxHp) {
         var alpha: int64 = 60;
         if (i < s.enemyHp) { alpha = 255; }
         else if (i == s.enemyHp && s.hitFx > 0) { alpha += 12*s.hitFx; }
@@ -129,15 +129,15 @@ fn Boss(img: frame.Image, s: game.State, skin: Skin) {
     }
 }
 
-fn Goal(img: frame.Image, text: string) {
-    typeface.Label(img,img.w-32-text.Len()*14,34,text,245);
+fn Goal(img: Frame.Image, text: string) {
+    Typeface.Label(img,img.w-32-text.Len()*14,34,text,245);
 }
 
-fn Hint(img: frame.Image, text: string) {
-    typeface.Label(img,(img.w-text.Len()*14)/2,img.h-62,text,245);
+fn Hint(img: Frame.Image, text: string) {
+    Typeface.Label(img,(img.w-text.Len()*14)/2,img.h-62,text,245);
 }
 
-pub fn Draw(img: frame.Image, s: game.State, skin: Skin) {
+pub fn Draw(img: Frame.Image, s: Game.State, skin: Skin) {
     Vitals(img,s,skin);
     if (s.won) {
         Goal(img,"Beacon lit");
